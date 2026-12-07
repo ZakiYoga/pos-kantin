@@ -1,0 +1,22 @@
+/* Warna fokus keyboard/input: #4988C4 */
+:root {
+  --focus-color: #4988c4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+
+.mantine-Input-input:focus,
+.mantine-Input-input:focus-within {
+  border-color: var(--focus-color);
+}
+
+body {
+  background: #fff;
+}
+
+a:hover, button:hover {
+  cursor: pointer;
+}

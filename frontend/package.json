@@ -1,0 +1,36 @@
+{
+  "name": "pos-kantin-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.1.0",
+    "@mantine/core": "^9.8.3",
+    "@mantine/dates": "^9.8.3",
+    "@mantine/hooks": "^9.8.3",
+    "@mantine/notifications": "^9.8.3",
+    "@tabler/icons-react": "^3.26.0",
+    "@tanstack/react-query": "^5.62.0",
+    "axios": "^1.7.9",
+    "dayjs": "^1.11.23",
+    "html5-qrcode": "^2.3.8",
+    "nosleep.js": "^0.12.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^6.28.0",
+    "react-signature-canvas": "^1.1.0-alpha.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/react-signature-canvas": "^1.0.7",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.6.3",
+    "vite": "^5.4.11"
+  }
+}

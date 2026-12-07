@@ -1,0 +1,146 @@
+from io import BytesIO
+
+from django.utils import timezone
+from openpyxl import Workbook
+from openpyxl.drawing.image import Image as XLImage
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.properties import PageSetupProperties
+
+from .signatures import signature_thumb
+
+# Gambar tertanam membuat file besar; di atas batas ini kolom diisi teks "Sudah" (gambar tetap ada di PDF)
+MAX_EXCEL_IMAGES = 1500
+HEAD_FILL = PatternFill("solid", fgColor="EEF1F5")
+RUPIAH = "#,##0"
+
+
+def _sheet(wb, title, report, heading, landscape=False, first=True):
+    ws = wb.active if first else wb.create_sheet()
+    ws.title = title
+    ws["A1"] = heading
+    ws["A1"].font = Font(bold=True, size=14)
+    ws["A2"] = f"Periode: {report['period'].label}"
+    ws["A3"] = f"Shift: {report['shift'] or 'Semua shift'}"
+    ws["A4"] = f"Dicetak: {timezone.localtime():%d/%m/%Y %H:%M}"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.orientation = "landscape" if landscape else "portrait"
+    ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    return ws
+
+
+def _header_row(ws, row, labels, widths):
+    for col, (label, width) in enumerate(zip(labels, widths), start=1):
+        cell = ws.cell(row=row, column=col, value=label)
+        cell.font = Font(bold=True)
+        cell.fill = HEAD_FILL
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        ws.column_dimensions[cell.column_letter].width = width
+    ws.freeze_panes = ws.cell(row=row + 1, column=1)
+    ws.print_title_rows = f"{row}:{row}"
+
+
+def _save(wb):
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def jatah_xlsx(report):
+    wb = Workbook()
+    ws = _sheet(wb, "Jatah Makan", report, "Laporan Jatah Makan Karyawan")
+    _header_row(ws, 6, ["No", "Tanggal", "NIK", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"], [6, 13, 16, 34, 10, 16, 26])
+    images = 0
+    row = 7
+    for r in report["rows"]:
+        ws.cell(row=row, column=1, value=r["no"])
+        ws.cell(row=row, column=2, value=r["date"]).number_format = "dd/mm/yyyy"
+        ws.cell(row=row, column=3, value=r["nik"])
+        ws.cell(row=row, column=4, value=r["name"])
+        ws.cell(row=row, column=5, value=r["shift"])
+        ws.cell(row=row, column=6, value=r["jatah"]).number_format = RUPIAH
+        thumb = signature_thumb(r["signature_path"], max_size=(150, 46)) if images < MAX_EXCEL_IMAGES else None
+        if thumb:
+            png, w, h = thumb
+            image = XLImage(BytesIO(png))
+            image.width, image.height = w, h
+            ws.add_image(image, f"G{row}")
+            ws.row_dimensions[row].height = max(h * 0.75 + 4, 18)  # piksel -> poin
+            images += 1
+        else:
+            ws.cell(row=row, column=7, value="Sudah")
+        for col in (1, 6, 7):
+            ws.cell(row=row, column=col).alignment = Alignment(horizontal="center" if col != 6 else "right", vertical="center")
+        row += 1
+    ws.cell(row=row, column=5, value="Total").font = Font(bold=True)
+    total = ws.cell(row=row, column=6, value=report["total_jatah"])
+    total.font, total.number_format = Font(bold=True), RUPIAH
+    ws.cell(row=row, column=7, value=f"{len(report['rows'])} baris").font = Font(bold=True)
+    return _save(wb)
+
+
+def detail_xlsx(report):
+    wb = Workbook()
+    ws = _sheet(wb, "Detail", report, "Laporan Detail per Karyawan", landscape=True)
+    _header_row(
+        ws, 6,
+        ["Tanggal", "Jam", "NIK", "Karyawan", "Jabatan", "Shift", "Menu", "Total", "Jatah terpakai", "Kekurangan", "Petugas", "Status", "Keterangan"],
+        [12, 7, 16, 28, 20, 9, 46, 13, 14, 13, 18, 20, 30],
+    )
+    row = 7
+    for r in report["rows"]:
+        menu = "\n".join(f"{i['name']} x{i['qty']} @{i['price']:,}".replace(",", ".") for i in r["items"]) or "Hanya nasi dan sayur"
+        values = [
+            r["date"], r["time"],
+            "\n".join(p["nik"] for p in r["participants"]),
+            "\n".join(p["name"] for p in r["participants"]),
+            "\n".join(p["position"] for p in r["participants"]),
+            r["shift"], menu, r["total"], r["jatah"], r["kekurangan"], r["petugas"], r["status_label"], r["void_reason"],
+        ]
+        for col, value in enumerate(values, start=1):
+            cell = ws.cell(row=row, column=col, value=value)
+            cell.alignment = Alignment(vertical="top", wrap_text=True)
+            if col in (8, 9, 10):
+                cell.number_format = RUPIAH
+            if r["status"] == "batal":
+                cell.font = Font(color="888888")
+        ws.cell(row=row, column=1).number_format = "dd/mm/yyyy"
+        row += 1
+    t = report["totals"]
+    ws.cell(row=row, column=7, value="Total (transaksi selesai)").font = Font(bold=True)
+    for col, key in ((8, "total"), (9, "jatah"), (10, "kekurangan")):
+        cell = ws.cell(row=row, column=col, value=t[key])
+        cell.font, cell.number_format = Font(bold=True), RUPIAH
+    ws.cell(row=row + 2, column=1, value="Jumlah transaksi: " + ", ".join(f"{k} {v}" for k, v in report["status_counts"].items()) + ". Transaksi batal tidak dihitung dalam total.")
+    return _save(wb)
+
+
+def summary_xlsx(report):
+    wb = Workbook()
+    ws = _sheet(wb, "Ringkasan", report, "Laporan Ringkasan Jatah Makan")
+    unit = "karyawan-hari" if report["days"] > 1 else "karyawan"
+    _header_row(ws, 6, ["Keterangan", "Nilai"], [48, 20])
+    figures = [
+        ("Hari operasional (ada transaksi selesai)", report["days"], None),
+        ("Jumlah transaksi selesai", report["transactions"], None),
+        ("Karyawan aktif dalam cakupan", report["employees_in_scope"], None),
+        (f"Mengambil jatah ({unit})", report["took"], None),
+        (f"Tidak mengambil, jatah hangus ({unit})", report["not_took"], None),
+        ("Total jatah terpakai", report["total_jatah"], RUPIAH),
+        ("Total kekurangan tunai", report["total_kekurangan"], RUPIAH),
+    ]
+    for i, (label, value, fmt) in enumerate(figures, start=7):
+        ws.cell(row=i, column=1, value=label)
+        cell = ws.cell(row=i, column=2, value=value)
+        if fmt:
+            cell.number_format = fmt
+
+    top = _sheet(wb, "Menu Terlaris", report, "Menu Terlaris", first=False)
+    _header_row(top, 6, ["No", "Menu", "Jumlah terjual", "Nilai"], [6, 36, 16, 16])
+    for i, m in enumerate(report["top_menu"], start=1):
+        top.cell(row=6 + i, column=1, value=i)
+        top.cell(row=6 + i, column=2, value=m["name"])
+        top.cell(row=6 + i, column=3, value=m["qty"])
+        top.cell(row=6 + i, column=4, value=m["value"]).number_format = RUPIAH
+    return _save(wb)
