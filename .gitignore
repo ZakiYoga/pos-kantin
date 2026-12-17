@@ -13,3 +13,6 @@ deploy/certs/*
 backend/media/
 *.zip
 ubah_*_jatah.py
+
+.DS_Store
+rename_nik_ke_nip.py
