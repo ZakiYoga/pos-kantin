@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsSuperAdmin
 
 from . import services
-from .serializers import BoolSettingUpdateSerializer, int_serializer
+from .serializers import BoolSettingUpdateSerializer, IdsSettingUpdateSerializer, int_serializer
 
 
 class SettingListView(APIView):
@@ -23,7 +23,13 @@ class SettingDetailView(APIView):
             definition = services.definition(key)
         except services.UnknownSetting:
             raise NotFound("Pengaturan tidak ditemukan.")
-        serializer_class = BoolSettingUpdateSerializer if definition.get("type") == "bool" else int_serializer(definition)
+        kind = definition.get("type")
+        if kind == "bool":
+            serializer_class = BoolSettingUpdateSerializer
+        elif kind == "ids":
+            serializer_class = IdsSettingUpdateSerializer
+        else:
+            serializer_class = int_serializer(definition)
         serializer = serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         services.update_setting(key, serializer.validated_data["value"], request.user)

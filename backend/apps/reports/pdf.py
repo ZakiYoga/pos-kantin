@@ -61,6 +61,7 @@ def _header(title, report):
         HRFlowable(width="100%", thickness=1.2, color=ACCENT, spaceAfter=3 * mm),
         Paragraph(f"Periode: {report['period'].label}", META),
         Paragraph(f"Shift: {report['shift'] or 'Semua shift'}", META),
+        *([Paragraph(f"Jenis: {report['source_label']}", META)] if report.get("source_label") else []),
         Spacer(1, 4 * mm),
     ]
 
@@ -97,8 +98,8 @@ def jatah_pdf(report, printed_by):
         story.append(Paragraph("Tidak ada data pada periode ini.", BASE))
         return _build(story, A4, printed_by)
 
-    widths = [10 * mm, 22 * mm, 24 * mm, 52 * mm, 16 * mm, 24 * mm, 42 * mm]
-    data = [["No", "Tanggal", "NIK", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"]]
+    widths = [10 * mm, 22 * mm, 34 * mm, 46 * mm, 16 * mm, 24 * mm, 38 * mm]
+    data = [["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"]]
     for r in rows:
         thumb = signature_thumb(r["signature_path"])
         if thumb:
@@ -107,7 +108,7 @@ def jatah_pdf(report, printed_by):
             sign = Image(BytesIO(png), width=w * scale, height=h * scale)
         else:
             sign = ""
-        data.append([str(r["no"]), short_date(r["date"]), r["nik"], Paragraph(r["name"], BASE), r["shift"], rupiah(r["jatah"]), sign])
+        data.append([str(r["no"]), short_date(r["date"]), r["nip"], Paragraph(r["name"], BASE), r["shift"], rupiah(r["jatah"]), sign])
     n = len(data)
     data.append(["", "", "", "", "Total", rupiah(report["total_jatah"]), f"{len(rows)} baris"])
     heights = [8 * mm] + [11.5 * mm] * (n - 1) + [8 * mm]
@@ -145,8 +146,8 @@ def detail_pdf(report, printed_by):
     data = [["Waktu", "Karyawan", "Menu", "Total", "Jatah", "Kekurangan", "Petugas", "Status"]]
     cancelled = []
     for i, r in enumerate(rows, start=1):
-        people = "<br/>".join(f"{p['name']} <font size=7 color='#555555'>({p['nik']})</font>" for p in r["participants"])
-        status = r["status_label"] + (f"<br/><font size=7 color='#555555'>{r['void_reason']}</font>" if r["status"] == "batal" and r["void_reason"] else "")
+        people = "<br/>".join(f"{p['name']} <font size=7 color='#555555'>({p['nip']})</font>" for p in r["participants"])
+        status = r["status_label"] + (f" ({r['kind_label']})" if r["kind"] != "jatah" else "") + (f"<br/><font size=7 color='#555555'>{r['void_reason']}</font>" if r["status"] == "batal" and r["void_reason"] else "")
         data.append(
             [
                 Paragraph(f"{short_date(r['date'])}<br/>{r['time']}", SMALL),
@@ -194,7 +195,11 @@ def summary_pdf(report, printed_by):
         [f"Mengambil jatah ({unit})", str(report["took"])],
         [f"Tidak mengambil, jatah hangus ({unit})", str(report["not_took"])],
         ["Total jatah terpakai", rupiah(report["total_jatah"])],
-        ["Total kekurangan tunai", rupiah(report["total_kekurangan"])],
+        ["Kekurangan transaksi jatah", rupiah(report["total_kekurangan"])],
+        ["Pendapatan tambahan", rupiah(report["total_tambahan"])],
+        ["Pembelian langsung karyawan", rupiah(report["total_beli_karyawan"])],
+        ["Pembelian langsung tamu", rupiah(report["total_beli_tamu"])],
+        ["Total uang tunai yang harus disetor", rupiah(report["total_setoran"])],
     ]
     table = Table([[Paragraph(a, BASE), Paragraph(b, BOLD)] for a, b in figures], colWidths=[120 * mm, 70 * mm])
     table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.25, GRID), ("BACKGROUND", (0, 0), (0, -1), HEAD_BG), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))

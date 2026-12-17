@@ -58,7 +58,7 @@ def reissue(employee_id, reason, user):
             user,
             audit.BARCODE_REISSUE,
             obj=employee,
-            detail={"nik": employee.nik, "reason": reason, "old_barcode_id": old.pk if old else None, "new_barcode_id": new.pk},
+            detail={"nip": employee.nip, "reason": reason, "old_barcode_id": old.pk if old else None, "new_barcode_id": new.pk},
         )
     return new
 

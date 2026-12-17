@@ -7,7 +7,7 @@ from .models import EmployeeBarcode
 class EmployeeBarcodeAdmin(admin.ModelAdmin):
     list_display = ["employee", "is_active", "issued_at", "revoked_at", "revoke_reason"]
     list_filter = ["is_active"]
-    search_fields = ["employee__nik", "employee__name"]
+    search_fields = ["employee__nip", "employee__name"]
     exclude = ["code"]  # token tidak ditampilkan di admin
     readonly_fields = ["employee", "issued_at", "revoked_at", "revoke_reason"]
 

@@ -1,5 +1,8 @@
 from django.db import transaction
 from rest_framework import viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
 
 from apps.accounts.permissions import IsSuperAdminOrPetugas
 
@@ -24,6 +27,14 @@ class MenuItemViewSet(viewsets.ModelViewSet):
         if is_active is not None:
             qs = qs.filter(is_active=is_active)
         return qs
+
+    @action(detail=False, methods=["post"])
+    def reorder(self, request):
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not all(type(i) is int for i in ids):
+            raise ValidationError({"detail": "Daftar urutan tidak valid."})
+        services.reorder_menu(ids)
+        return Response(status=204)
 
     def perform_update(self, serializer):
         with transaction.atomic():

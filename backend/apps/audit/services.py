@@ -10,6 +10,8 @@ TRANSACTION_CANCEL = "transaction.cancel"
 TRANSACTION_VOID = "transaction.void"
 TRANSACTION_EXPIRE = "transaction.expire"
 SHIFT_UPDATE = "shift.update_hours"
+TRANSACTION_REVISE = "transaction.revise"
+TRANSACTION_MERGE = "transaction.merge"
 
 
 def record(user, action, obj=None, detail=None):

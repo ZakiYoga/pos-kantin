@@ -47,13 +47,19 @@ class ShiftViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Upda
     def get_permissions(self):
         return [IsSuperAdmin()] if self.action == "partial_update" else [IsSuperAdminOrPetugas()]
 
-    def perform_update(self, serializer):
-        shift = serializer.instance
-        old = f"{shift.start_time:%H:%M}-{shift.end_time:%H:%M}"
-        shift = serializer.save()
-        new = f"{shift.start_time:%H:%M}-{shift.end_time:%H:%M}"
-        if old != new:
-            audit.record(self.request.user, audit.SHIFT_UPDATE, obj=shift, detail={"name": shift.name, "old": old, "new": new})
+def perform_update(self, serializer):
+    shift = serializer.instance
+    old = f"{shift.start_time:%H:%M}-{shift.end_time:%H:%M}"
+    old_active = shift.is_active
+    shift = serializer.save()
+    new = f"{shift.start_time:%H:%M}-{shift.end_time:%H:%M}"
+    detail = {"name": shift.name}
+    if old != new:
+        detail.update(old=old, new=new)
+    if old_active != shift.is_active:
+        detail.update(old_active=old_active, new_active=shift.is_active)
+    if len(detail) > 1:
+        audit.record(self.request.user, audit.SHIFT_UPDATE, obj=shift, detail=detail)
 
 
 class PositionViewSet(SoftDeleteMixin, viewsets.ModelViewSet):
@@ -76,7 +82,7 @@ class EmployeeViewSet(SoftDeleteMixin, viewsets.ModelViewSet):
         params = self.request.query_params
         search = params.get("search", "").strip()
         if search:
-            qs = qs.filter(Q(name__icontains=search) | Q(nik__icontains=search))
+            qs = qs.filter(Q(name__icontains=search) | Q(nip__icontains=search))
         if params.get("shift", "").isdigit():
             qs = qs.filter(shift_id=int(params["shift"]))
         is_active = _bool_param(self.request, "is_active")

@@ -38,7 +38,7 @@ class BarcodeEmployeeList(ListAPIView):
         params = self.request.query_params
         search = params.get("search", "").strip()
         if search:
-            qs = qs.filter(Q(name__icontains=search) | Q(nik__icontains=search))
+            qs = qs.filter(Q(name__icontains=search) | Q(nip__icontains=search))
         if params.get("shift", "").isdigit():
             qs = qs.filter(shift_id=int(params["shift"]))
         if params.get("missing") == "true":
@@ -99,7 +99,7 @@ class PdfView(APIView):
             raise ValidationError(
                 {"detail": f"{len(without)} karyawan belum punya barcode ({names}). Buat barcode terlebih dahulu."}
             )
-        items = [(e.name, e.nik, barcodes[e.pk]) for e in employees.order_by("name", "id")]
+        items = [(e.name, e.nip, barcodes[e.pk]) for e in employees.order_by("name", "id")]
         pdf = rendering.render_cards_pdf(items, serializer.validated_data["layout"])
         response = HttpResponse(pdf, content_type="application/pdf")
         response["Content-Disposition"] = 'attachment; filename="kartu-barcode.pdf"'

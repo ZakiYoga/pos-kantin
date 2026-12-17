@@ -14,7 +14,7 @@ from .models import Employee, Position, Shift
 from .services import get_allowance
 
 
-def make_xlsx(rows, header=("NIK", "Nama", "Jabatan", "Shift", "Departemen")):
+def make_xlsx(rows, header=("NIP", "Nama", "Jabatan", "Shift", "Departemen")):
     wb = Workbook()
     ws = wb.active
     if header:
@@ -37,7 +37,7 @@ class GetAllowanceTests(APITestCase):
     def setUp(self):
         setUpMaster(self)
         self.admin = User.objects.create_user("admin", password="x", role=Role.SUPER_ADMIN)
-        self.emp = Employee.objects.create(nik="1", name="A", position=self.staff, shift=self.pagi)
+        self.emp = Employee.objects.create(nip="1", name="A", position=self.staff, shift=self.pagi)
 
     def test_pakai_setting_global_jika_jabatan_kosong(self):
         self.assertEqual(get_allowance(self.emp, date(2026, 11, 26)), 8500)
@@ -64,20 +64,20 @@ class ImportTests(APITestCase):
     def test_baris_valid_dibuat_dan_jabatan_baru_otomatis(self):
         res = self.run_import([("001", "Budi", "Operator", "Pagi", "Produksi"), ("002", "Sari", "Staff", "shift siang", "")])
         self.assertEqual((res["created"], res["updated"], res["failed"], res["new_positions"]), (2, 0, 0, 1))
-        self.assertEqual(Employee.objects.get(nik="002").shift, self.siang)
+        self.assertEqual(Employee.objects.get(nip="002").shift, self.siang)
         self.assertTrue(Position.objects.filter(name="Operator").exists())
 
-    def test_nik_duplikat_di_database_diperbarui(self):
-        Employee.objects.create(nik="001", name="Lama", position=self.staff, shift=self.pagi)
+    def test_nip_duplikat_di_database_diperbarui(self):
+        Employee.objects.create(nip="001", name="Lama", position=self.staff, shift=self.pagi)
         res = self.run_import([("001", "Baru", "Staff", "Siang", "HRD")])
         self.assertEqual((res["created"], res["updated"], res["failed"]), (0, 1, 0))
-        emp = Employee.objects.get(nik="001")
+        emp = Employee.objects.get(nip="001")
         self.assertEqual((emp.name, emp.shift, emp.department), ("Baru", self.siang, "HRD"))
         self.assertEqual(Employee.objects.count(), 1)
 
     def test_validasi_per_baris(self):
         res = self.run_import([
-            ("", "Tanpa NIK", "Staff", "Pagi", ""),
+            ("", "Tanpa NIP", "Staff", "Pagi", ""),
             ("003", "", "Staff", "Pagi", ""),
             ("004", "Salah Shift", "Staff", "Sore", ""),
             ("005", "Ok", "Staff", "Pagi", ""),
@@ -86,7 +86,7 @@ class ImportTests(APITestCase):
         ])
         self.assertEqual((res["total"], res["created"], res["failed"]), (5, 1, 4))
         rows = {e["row"]: e["message"] for e in res["errors"]}
-        self.assertIn("NIK kosong", rows[2])
+        self.assertIn("NIP kosong", rows[2])
         self.assertIn("Nama kosong", rows[3])
         self.assertIn("Shift 'Sore' tidak dikenal", rows[4])
         self.assertIn("dobel", rows[6])
@@ -101,13 +101,13 @@ class ImportTests(APITestCase):
         self.assertEqual(res["failed"], 1)
         self.assertIn("nonaktif", res["errors"][0]["message"])
 
-    def test_nik_numerik_excel(self):
+    def test_nip_numerik_excel(self):
         self.run_import([(12345.0, "Angka", "Staff", "Pagi", "")])
-        self.assertTrue(Employee.objects.filter(nik="12345").exists())
+        self.assertTrue(Employee.objects.filter(nip="12345").exists())
 
     def test_kolom_wajib_hilang(self):
         with self.assertRaisesMessage(importer.ImportFileError, "Kolom tidak ditemukan: Shift"):
-            self.run_import([("1", "A", "Staff")], header=("NIK", "Nama", "Jabatan"))
+            self.run_import([("1", "A", "Staff")], header=("NIP", "Nama", "Jabatan"))
 
     def test_file_bukan_excel(self):
         with self.assertRaises(importer.ImportFileError):
@@ -124,11 +124,11 @@ class EmployeeApiTests(APITestCase):
         self.admin = User.objects.create_user("admin", password="x", role=Role.SUPER_ADMIN)
         self.petugas = User.objects.create_user("petugas", password="x", role=Role.PETUGAS_KANTIN)
         self.client.force_authenticate(self.admin)
-        self.budi = Employee.objects.create(nik="001", name="Budi", position=self.staff, shift=self.pagi)
-        Employee.objects.create(nik="002", name="Sari", position=self.staff, shift=self.siang)
+        self.budi = Employee.objects.create(nip="001", name="Budi", position=self.staff, shift=self.pagi)
+        Employee.objects.create(nip="002", name="Sari", position=self.staff, shift=self.siang)
 
     def payload(self, **over):
-        data = {"nik": "100", "name": "Baru", "position": self.staff.pk, "shift": self.pagi.pk, "department": ""}
+        data = {"nip": "100", "name": "Baru", "position": self.staff.pk, "shift": self.pagi.pk, "department": ""}
         return {**data, **over}
 
     def test_hanya_super_admin(self):
@@ -152,11 +152,11 @@ class EmployeeApiTests(APITestCase):
         self.assertEqual(self.client.get(f"/api/employees/?shift={self.siang.pk}").data["count"], 1)
         self.assertEqual(self.client.get("/api/employees/?page_size=1").data["results"][0]["name"], "Budi")
 
-    def test_buat_dan_nik_unik(self):
+    def test_buat_dan_nip_unik(self):
         self.assertEqual(self.client.post("/api/employees/", self.payload(), format="json").status_code, 201)
         dup = self.client.post("/api/employees/", self.payload(), format="json")
         self.assertEqual(dup.status_code, 400)
-        self.assertEqual(dup.data["nik"][0], "NIK sudah dipakai karyawan lain.")
+        self.assertEqual(dup.data["nip"][0], "NIP sudah dipakai karyawan lain.")
 
     def test_delete_hanya_menonaktifkan(self):
         res = self.client.delete(f"/api/employees/{self.budi.pk}/")

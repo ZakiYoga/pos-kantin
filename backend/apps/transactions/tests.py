@@ -29,8 +29,8 @@ class Base(APITestCase):
         self.budi = self.employee("2", "Budi")
         self.client.force_authenticate(self.petugas)
 
-    def employee(self, nik, name, shift=None, **kw):
-        e = Employee.objects.create(nik=nik, name=name, position=self.staff, shift=shift or self.pagi, **kw)
+    def employee(self, nip, name, shift=None, **kw):
+        e = Employee.objects.create(nip=nip, name=name, position=self.staff, shift=shift or self.pagi, **kw)
         barcode_services.reissue(e.pk, "awal", None) if kw.get("is_active", True) else None
         return e
 
@@ -39,8 +39,6 @@ class Base(APITestCase):
 
     def make(self, items, *employees, code_fn=None):
         body = {"items": [{"menu": m.pk, "qty": q} for m, q in items], "codes": [self.code(e) for e in employees]}
-        if not items:
-            body["staple_only"] = True  # konfirmasi eksplisit: hanya nasi dan sayur
         return self.client.post("/api/transactions/", body, format="json")
 
 
@@ -64,7 +62,7 @@ class ScanTests(Base):
         res = self.client.post("/api/transactions/scan/", {"code": self.code(self.ani).lower() + " "}, format="json")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["employee"]["name"], "Ani")
-        self.assertEqual(res.data["allowance"], 8500)
+        self.assertEqual(res.data["transaction"]["allowance"], 8500)
 
     def test_kode_tidak_dikenal(self):
         res = self.client.post("/api/transactions/scan/", {"code": "XXXX"}, format="json")
@@ -94,7 +92,7 @@ class ScanTests(Base):
         self.staff.allowance_amount = 12000
         self.staff.save()
         res = self.client.post("/api/transactions/scan/", {"code": self.code(self.ani)}, format="json")
-        self.assertEqual(res.data["allowance"], 12000)
+        self.assertEqual(res.data["transaction"]["allowance"], 12000)
 
     def test_role_tablet_ditolak(self):
         self.client.force_authenticate(self.tablet)
@@ -114,15 +112,11 @@ class CreateTests(Base):
         res = self.make([(self.ayam, 2)], self.ani)
         self.assertEqual((res.data["total"], res.data["jatah_dipakai"], res.data["kekurangan"]), (12000, 8500, 3500))
 
-    def test_keranjang_kosong_wajib_konfirmasi_nasi_sayur_saja(self):
-        body = {"items": [], "codes": [self.code(self.ani)]}
-        res = self.client.post("/api/transactions/", body, format="json")
+    def test_keranjang_kosong_ditolak(self):
+        res = self.client.post("/api/transactions/", {"items": [], "codes": [self.code(self.ani)]}, format="json")
         self.assertEqual(res.status_code, 400)
-        self.assertIn("nasi dan sayur", res.data["detail"])
+        self.assertIn("minimal satu menu", res.data["detail"])
         self.assertFalse(Transaction.objects.exists())
-        res = self.client.post("/api/transactions/", {**body, "staple_only": True}, format="json")
-        self.assertEqual(res.status_code, 201)
-        self.assertEqual((res.data["total"], res.data["jatah_dipakai"], res.data["kekurangan"]), (0, 0, 0))
 
     def test_shift_disimpan_saat_transaksi_dibuat(self):
         res = self.make([(self.tahu, 1)], self.ani)
@@ -151,16 +145,16 @@ class CreateTests(Base):
         self.assertEqual(Transaction.objects.count(), 1)  # tidak ada transaksi setengah jadi
 
     def test_barcode_sama_dua_kali_dan_lebih_dari_dua(self):
-        body = {"items": [], "staple_only": True, "codes": [self.code(self.ani), self.code(self.ani)]}
+        body = {"items": [{"menu": self.tahu.pk, "qty": 1}], "codes": [self.code(self.ani), self.code(self.ani)]}
         self.assertEqual(self.client.post("/api/transactions/", body, format="json").status_code, 400)
         c = self.employee("3", "Citra")
-        body = {"items": [], "staple_only": True, "codes": [self.code(e) for e in (self.ani, self.budi, c)]}
+        body = {"items": [{"menu": self.tahu.pk, "qty": 1}], "codes": [self.code(e) for e in (self.ani, self.budi, c)]}
         self.assertEqual(self.client.post("/api/transactions/", body, format="json").status_code, 400)
 
     def test_barcode_nonaktif_ditolak(self):
         old = self.code(self.ani)
         barcode_services.reissue(self.ani.pk, "hilang", self.admin)
-        res = self.client.post("/api/transactions/", {"items": [], "staple_only": True, "codes": [old]}, format="json")
+        res = self.client.post("/api/transactions/", {"items": [{"menu": self.tahu.pk, "qty": 1}], "codes": [old]}, format="json")
         self.assertEqual(res.status_code, 400)
         self.assertFalse(Transaction.objects.exists())
 
@@ -206,13 +200,13 @@ class CreateTests(Base):
         self.assertEqual(self.make([(self.tahu, 1)], self.ani).status_code, 201)
 
     def test_constraint_database_mencegah_dua_partisipasi_aktif(self):
-        tx = Transaction.objects.get(pk=self.make([], self.ani).data["id"])
+        tx = Transaction.objects.get(pk=self.make([(self.tahu, 1)], self.ani).data["id"])
         with self.assertRaises(IntegrityError), db_tx.atomic():
             TransactionParticipant.objects.create(transaction=tx, employee=self.ani, business_date=tx.business_date)
 
     def test_tablet_dan_anonim_ditolak(self):
         self.client.force_authenticate(self.tablet)
-        self.assertEqual(self.client.post("/api/transactions/", {"items": [], "staple_only": True, "codes": ["A"]}, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/transactions/", {"items": [{"menu": self.tahu.pk, "qty": 1}], "codes": ["A"]}, format="json").status_code, 403)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post("/api/transactions/", {}, format="json").status_code, 401)
 

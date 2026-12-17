@@ -18,3 +18,11 @@ class BoolSettingUpdateSerializer(serializers.Serializer):
     value = serializers.BooleanField(
         error_messages={"invalid": "Nilai harus aktif atau nonaktif.", "required": "Nilai wajib diisi."}
     )
+
+
+class IdsSettingUpdateSerializer(serializers.Serializer):
+    value = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=True,
+        error_messages={"not_a_list": "Nilai harus berupa daftar ID.", "required": "Nilai wajib diisi."},
+    )

@@ -15,7 +15,7 @@ class BarcodeEmployeeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Employee
-        fields = ["id", "nik", "name", "position_name", "shift_name", "has_barcode", "issued_at"]
+        fields = ["id", "nip", "name", "position_name", "shift_name", "has_barcode", "issued_at"]
 
     # active_barcodes di-prefetch di view; kode barcode sengaja tidak ikut dikirim di daftar
     def get_has_barcode(self, obj):

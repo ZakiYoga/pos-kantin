@@ -7,7 +7,13 @@ class ShiftSerializer(serializers.ModelSerializer):
     class Meta:
         model = Shift
         fields = ["id", "name", "start_time", "end_time", "is_active"]
-        read_only_fields = ["name", "is_active"]  # hanya jam operasional yang bisa diubah
+        read_only_fields = ["name"]  # jam operasional dan status aktif bisa diubah super_admin
+
+    def validate_is_active(self, value):
+        if not value and self.instance and self.instance.is_active:
+            if not Shift.objects.filter(is_active=True).exclude(pk=self.instance.pk).exists():
+                raise serializers.ValidationError("Minimal satu shift harus aktif.")
+        return value
 
     def validate(self, attrs):
         start = attrs.get("start_time", getattr(self.instance, "start_time", None))
@@ -36,26 +42,26 @@ class PositionSerializer(serializers.ModelSerializer):
 
 class EmployeeSerializer(serializers.ModelSerializer):
     # Dideklarasikan manual agar pesan duplikat berbahasa Indonesia (validator unik bawaan dimatikan)
-    nik = serializers.CharField(max_length=30)
+    nip = serializers.CharField(max_length=30)
     position_name = serializers.CharField(source="position.name", read_only=True)
     shift_name = serializers.CharField(source="shift.name", read_only=True)
 
     class Meta:
         model = Employee
         fields = [
-            "id", "nik", "name", "department", "position", "position_name",
+            "id", "nip", "name", "department", "position", "position_name",
             "shift", "shift_name", "is_active",
         ]
 
-    def validate_nik(self, value):
+    def validate_nip(self, value):
         value = value.strip()
         if not value:
-            raise serializers.ValidationError("NIK wajib diisi.")
-        clash = Employee.objects.filter(nik=value)
+            raise serializers.ValidationError("NIP wajib diisi.")
+        clash = Employee.objects.filter(nip=value)
         if self.instance:
             clash = clash.exclude(pk=self.instance.pk)
         if clash.exists():
-            raise serializers.ValidationError("NIK sudah dipakai karyawan lain.")
+            raise serializers.ValidationError("NIP sudah dipakai karyawan lain.")
         return value
 
     def validate_name(self, value):

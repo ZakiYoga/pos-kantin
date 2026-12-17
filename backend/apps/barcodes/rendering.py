@@ -1,27 +1,35 @@
 from io import BytesIO
 
-from reportlab.graphics import renderSVG
-from reportlab.graphics.barcode import createBarcodeDrawing
-from reportlab.graphics.barcode.code128 import Code128
+from reportlab.graphics import renderPDF, renderSVG
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
-# key -> (lebar mm, tinggi mm, margin mm, tinggi barcode mm, font nama, font NIK)
+# key -> (lebar mm, tinggi mm, margin mm, sisi QR mm, font nama, font NIP)
+# Sisi QR sudah termasuk zona tenang (area putih wajib di sekeliling QR)
 LAYOUTS = {
-    "card": (85.6, 54, 6, 18, 12, 9),  # ukuran kartu ID standar
-    "label_60x30": (60, 30, 4, 12, 9, 7),
-    "label_50x25": (50, 25, 3, 10, 8, 6.5),
+    "card": (85.6, 54, 5, 36, 12, 9),  # ukuran kartu ID standar
+    "label_60x30": (60, 30, 2, 25, 9, 7),
+    "label_50x25": (50, 25, 1.5, 22, 8, 6.5),
 }
 PAGE_MARGIN = 10 * mm
-MAX_MODULE = 0.5 * mm  # lebar garis terkecil maksimum agar barcode tidak terlalu lebar
+# Koreksi error Q (~25%): tetap terbaca bila kartu sedikit tergores, dan muat untuk kode 12 karakter
+QR_LEVEL = "Q"
+
+
+def _qr_drawing(code, size):
+    drawing = Drawing(size, size)
+    drawing.add(QrCodeWidget(code, barLevel=QR_LEVEL, barWidth=size, barHeight=size, barBorder=4))
+    return drawing
 
 
 def render_svg(code):
-    """Barcode Code128 sebagai SVG (skala bebas, ada zona tenang di kiri-kanan)."""
-    drawing = createBarcodeDrawing("Code128", value=code, barWidth=2, barHeight=80, quiet=True, humanReadable=False)
-    return renderSVG.drawToString(drawing)
+    """QR Code sebagai SVG (skala bebas)."""
+    return renderSVG.drawToString(_qr_drawing(code, 400))
 
 
 def _fit(text, font, size, max_width):
@@ -32,29 +40,33 @@ def _fit(text, font, size, max_width):
     return text.rstrip() + "..."
 
 
-def _draw_card(pdf, x, y, spec, name, nik, code):
-    """Gambar satu kartu/label. (x, y) = pojok kiri bawah."""
-    w, h, margin, bar_h, name_size, nik_size = (v * mm if i < 4 else v for i, v in enumerate(spec))
+def _draw_card(pdf, x, y, spec, name, nip, code):
+    """Gambar satu kartu/label: teks di kiri, QR di kanan. (x, y) = pojok kiri bawah."""
+    w, h, margin, qr, name_size, nip_size = (v * mm if i < 4 else v for i, v in enumerate(spec))
     pdf.setStrokeGray(0.6)
     pdf.setLineWidth(0.3)
     pdf.rect(x, y, w, h)  # garis potong
 
-    inner = w - 2 * margin
+    text_width = w - 2 * margin - qr
+    lines = simpleSplit(name, "Helvetica-Bold", name_size, text_width) or [""]
+    if len(lines) > 2:  # maksimal dua baris, sisanya dipotong
+        lines = [lines[0], " ".join(lines[1:])]
+
     pdf.setFillGray(0)
     pdf.setFont("Helvetica-Bold", name_size)
-    pdf.drawString(x + margin, y + h - margin - name_size * 0.8, _fit(name, "Helvetica-Bold", name_size, inner))
-    pdf.setFont("Helvetica", nik_size)
-    pdf.drawString(x + margin, y + h - margin - name_size * 0.8 - nik_size * 1.4, _fit(f"NIK {nik}", "Helvetica", nik_size, inner))
+    # Blok teks ditengahkan vertikal
+    text_y = y + h / 2 + (len(lines) * name_size * 1.2 + nip_size) / 2 - name_size
+    for line in lines:
+        pdf.drawString(x + margin, text_y, _fit(line, "Helvetica-Bold", name_size, text_width))
+        text_y -= name_size * 1.2
+    pdf.setFont("Helvetica", nip_size)
+    pdf.drawString(x + margin, text_y, _fit(f"NIP {nip}", "Helvetica", nip_size, text_width))
 
-    # Lebar garis dihitung agar barcode pas di area dalam; zona tenang = margin kiri/kanan
-    units = Code128(code, barWidth=1, quiet=False).width
-    module = min(inner / units, MAX_MODULE)
-    barcode = Code128(code, barWidth=module, barHeight=bar_h, quiet=False, humanReadable=False)
-    barcode.drawOn(pdf, x + (w - barcode.width) / 2, y + margin)
+    renderPDF.draw(_qr_drawing(code, qr), pdf, x + w - margin - qr, y + (h - qr) / 2)
 
 
 def render_cards_pdf(items, layout):
-    """items: list of (name, nik, code). Return bytes PDF A4 berisi grid kartu siap potong."""
+    """items: list of (name, nip, code). Return bytes PDF A4 berisi grid kartu siap potong."""
     spec = LAYOUTS[layout]
     w, h = spec[0] * mm, spec[1] * mm
     page_w, page_h = A4
@@ -67,11 +79,11 @@ def render_cards_pdf(items, layout):
     buffer = BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4)
     pdf.setTitle("Kartu Barcode Karyawan")
-    for i, (name, nik, code) in enumerate(items):
+    for i, (name, nip, code) in enumerate(items):
         if i and i % per_page == 0:
             pdf.showPage()
         slot = i % per_page
         col, row = slot % cols, slot // cols
-        _draw_card(pdf, x0 + col * w, y_top - (row + 1) * h, spec, name, nik, code)
+        _draw_card(pdf, x0 + col * w, y_top - (row + 1) * h, spec, name, nip, code)
     pdf.save()
     return buffer.getvalue()

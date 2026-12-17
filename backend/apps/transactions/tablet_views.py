@@ -1,3 +1,4 @@
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -7,8 +8,7 @@ from apps.accounts.permissions import IsTablet
 from apps.app_settings.services import single_tablet_mode
 
 from . import services
-from .models import Transaction, TransactionParticipant
-from .serializers import SignSerializer, TabletQueueItemSerializer
+from .serializers import ScanSerializer, SignSerializer, TabletQueueItemSerializer
 from .views import _run
 
 
@@ -24,22 +24,36 @@ class CanSign(BasePermission):
         return user.role in (Role.SUPER_ADMIN, Role.PETUGAS_KANTIN) and single_tablet_mode()
 
 
-class TabletQueueView(APIView):
-    """Antrean tanda tangan: pemilik barcode yang belum menandatangani, urut waktu transaksi."""
+class TabletScanView(APIView):
+    permission_classes = [IsTablet]
 
+    def post(self, request):
+        serializer = ScanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            tx = services.tablet_scan(serializer.validated_data["code"], request.user)
+        except services.TransactionError as exc:
+            raise ValidationError({"detail": exc.tablet_message})
+        participant = tx.participants.select_related("employee").first()
+        return Response(
+            {
+                "name": participant.employee.name,
+                "status": tx.status,
+                "shown": tx.tablet_shown_at is not None,
+            }
+        )
+
+
+class TabletStateView(APIView):
     permission_classes = [IsTablet]
 
     def get(self, request):
-        services.expire_stale()
-        queue = (
-            TransactionParticipant.objects.filter(
-                is_active=True, signed_at__isnull=True, transaction__status=Transaction.Status.MENUNGGU_TTD
-            )
-            .select_related("employee", "transaction")
-            .prefetch_related("transaction__items", "transaction__participants__employee")
-            .order_by("transaction__created_at", "id")
+        tx, participant = services.tablet_state()
+        if tx is None or participant is None:
+            return Response({"mode": "scan"})
+        return Response(
+            {"mode": "sign", "participant": TabletQueueItemSerializer(participant, context={}).data}
         )
-        return Response({"results": TabletQueueItemSerializer(queue, many=True).data})
 
 
 class TabletSignView(APIView):

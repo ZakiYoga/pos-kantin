@@ -45,8 +45,8 @@ class ReportBase(APITestCase):
         self.citra = self.emp("3", "Citra", self.staff, self.siang)
         self.client.force_authenticate(self.admin)
 
-    def emp(self, nik, name, position, shift):
-        e = Employee.objects.create(nik=nik, name=name, position=position, shift=shift)
+    def emp(self, nip, name, position, shift):
+        e = Employee.objects.create(nip=nip, name=name, position=position, shift=shift)
         barcode_services.reissue(e.pk, "awal", None)
         return e
 
@@ -56,11 +56,11 @@ class ReportBase(APITestCase):
     def tx(self, *people, items=((None, 1),), sign=True, day=FRI):
         """Buat transaksi lewat service; item default 1 ayam. day = tanggal bisnis."""
         cart = [((m or self.ayam).pk, q) for m, q in items]
-        t = tx_services.create_transaction(self.petugas, cart, [self.code(p) for p in people], staple_only=not cart)
+        t = tx_services.create_transaction(self.petugas, cart, [self.code(p) for p in people])
         if sign:
             for p in t.participants.all():
                 tx_services.sign_participant(p.pk, data_url(make_png()))
-        Transaction.objects.filter(pk=t.pk).update(business_date=day)
+        Transaction.objects.filter(pk=t.pk).update(business_date=day, tablet_shown_at=None)
         TransactionParticipant.objects.filter(transaction=t).update(business_date=day)
         return Transaction.objects.get(pk=t.pk)
 
@@ -111,11 +111,6 @@ class JatahReportTests(ReportBase):
         self.tx(self.ani, self.budi, items=((self.ayam, 2), (self.tahu, 1)))  # total 13000 -> 8500 + 4500
         rows = self.get("jatah", date=FRI).data["rows"]
         self.assertEqual([(r["name"], r["jatah"]) for r in rows], [("Ani", 8500), ("Budi", 4500)])
-
-    def test_transaksi_tanpa_menu_tetap_tercatat_nol(self):
-        self.tx(self.ani, items=())
-        data = self.get("jatah", date=FRI).data
-        self.assertEqual((data["total_rows"], data["rows"][0]["jatah"]), (1, 0))
 
     def test_periode_mingguan_dan_bulanan_dan_filter_shift(self):
         self.tx(self.ani, day="2026-11-23")
@@ -188,10 +183,6 @@ class DetailReportTests(ReportBase):
         rows = self.get("detail", date=FRI).data["rows"]
         self.assertEqual([p["name"] for p in rows[0]["participants"]], ["Ani", "Budi"])
         self.assertEqual(len(rows), 1)
-
-    def test_transaksi_tanpa_menu(self):
-        self.tx(self.ani, items=())
-        self.assertEqual(self.get("detail", date=FRI).data["rows"][0]["items"], [])
 
 
 class SummaryReportTests(ReportBase):
@@ -278,7 +269,7 @@ class ExportTests(ReportBase):
         self.assertIn("spreadsheetml", res["Content-Type"])
         ws = load_workbook(BytesIO(res.content)).active
         header = [c.value for c in ws[6]]
-        self.assertEqual(header, ["No", "Tanggal", "NIK", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"])
+        self.assertEqual(header, ["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"])
         names = [ws.cell(row=r, column=4).value for r in (7, 8, 9)]
         self.assertEqual(names, ["Ani", "Budi", "Citra"])
         self.assertEqual(ws.cell(row=7, column=6).value, 8500)
@@ -300,7 +291,7 @@ class ExportTests(ReportBase):
 
     def test_xlsx_ringkasan_dua_sheet(self):
         wb = load_workbook(BytesIO(self.get("ringkasan", date=FRI, output="xlsx").content))
-        self.assertEqual(wb.sheetnames, ["Ringkasan", "Menu Terlaris"])
+        self.assertEqual(wb.sheetnames, ["Ringkasan", "Menu Terlaris", "Pembelian Langsung"])
         self.assertEqual(wb["Menu Terlaris"].cell(row=7, column=2).value, "Ayam")
 
     def test_tanda_tangan_hilang_tidak_menggagalkan_laporan(self):

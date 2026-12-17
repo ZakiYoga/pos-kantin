@@ -11,24 +11,34 @@ def today_summary():
     today = tx_services.get_business_date()
     scope = set(Employee.objects.filter(is_active=True, shift__is_active=True).values_list("id", flat=True))
 
-    def employees(status):
+    def employees(statuses):
         return set(
-            TransactionParticipant.objects.filter(is_active=True, business_date=today, transaction__status=status)
-            .values_list("employee_id", flat=True)
+            TransactionParticipant.objects.filter(
+                is_active=True,
+                counts_allowance=True,
+                business_date=today,
+                transaction__kind=Transaction.Kind.JATAH,
+                transaction__status__in=statuses,
+            ).values_list("employee_id", flat=True)
         )
 
-    took = employees(Transaction.Status.SELESAI)
-    pending = employees(Transaction.Status.MENUNGGU_TTD) - took
-    totals = Transaction.objects.filter(business_date=today, status=Transaction.Status.SELESAI).aggregate(
+    took = employees([Transaction.Status.SELESAI])
+    pending = employees([Transaction.Status.DRAFT, Transaction.Status.MENUNGGU_TTD]) - took
+    done = Transaction.objects.filter(business_date=today, status=Transaction.Status.SELESAI)
+    jatah = done.filter(kind=Transaction.Kind.JATAH).aggregate(
         jatah=Sum("jatah_dipakai"), kekurangan=Sum("kekurangan"), n=Count("id")
     )
+    tambahan = done.filter(kind=Transaction.Kind.TAMBAHAN).aggregate(total=Sum("total"))
+    kekurangan, tambahan_total = jatah["kekurangan"] or 0, tambahan["total"] or 0
     return {
         "business_date": today.isoformat(),
         "employees_in_scope": len(scope),
         "took": len(took),
         "pending": len(pending),
         "not_yet": len(scope - took - pending),
-        "transactions": totals["n"] or 0,
-        "total_jatah": totals["jatah"] or 0,
-        "total_kekurangan": totals["kekurangan"] or 0,
+        "transactions": jatah["n"] or 0,
+        "total_jatah": jatah["jatah"] or 0,
+        "total_kekurangan": kekurangan,  # kekurangan transaksi jatah
+        "total_tambahan": tambahan_total,  # pendapatan transaksi tambahan
+        "total_tunai": kekurangan + tambahan_total,  # uang tunai yang harus disetor (tanpa non-karyawan)
     }

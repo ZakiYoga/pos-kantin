@@ -79,8 +79,8 @@ class TabletBase(APITestCase):
         self.petugas = User.objects.create_user("petugas", password="x", role=Role.PETUGAS_KANTIN)
         self.tablet = User.objects.create_user("tablet", password="x", role=Role.TABLET)
         self.ayam = MenuItem.objects.create(name="Ayam", category="lauk", price=6000)
-        self.ani = Employee.objects.create(nik="1", name="Ani", position=staff, shift=pagi)
-        self.budi = Employee.objects.create(nik="2", name="Budi", position=staff, shift=pagi)
+        self.ani = Employee.objects.create(nip="1", name="Ani", position=staff, shift=pagi)
+        self.budi = Employee.objects.create(nip="2", name="Budi", position=staff, shift=pagi)
         for e in (self.ani, self.budi):
             barcode_services.reissue(e.pk, "awal", None)
         self.png = data_url(make_png())
@@ -96,47 +96,64 @@ class TabletBase(APITestCase):
         return self.client.post(f"/api/tablet/participants/{participant_id}/sign/", {"signature": self.png if png is None else png}, format="json")
 
 
-class QueueTests(TabletBase):
+class StateTests(TabletBase):
+    def state(self):
+        return self.client.get("/api/tablet/state/").data
+
+    def show(self, tx_id):
+        self.client.force_authenticate(self.petugas)
+        res = self.client.post(f"/api/transactions/{tx_id}/show/")
+        self.client.force_authenticate(self.tablet)
+        return res
+
     def test_hanya_role_tablet(self):
         for user in (self.petugas, self.admin):
             self.client.force_authenticate(user)
-            self.assertEqual(self.client.get("/api/tablet/queue/").status_code, 403, user.username)
+            self.assertEqual(self.client.get("/api/tablet/state/").status_code, 403, user.username)
+            self.assertEqual(self.client.post("/api/tablet/scan/", {"code": "A"}, format="json").status_code, 403)
             self.assertEqual(self.client.post("/api/tablet/participants/1/sign/", {"signature": self.png}, format="json").status_code, 403)
         self.client.force_authenticate(None)
-        self.assertEqual(self.client.get("/api/tablet/queue/").status_code, 401)
+        self.assertEqual(self.client.get("/api/tablet/state/").status_code, 401)
 
-    def test_antrean_kosong(self):
+    def test_mode_scan_saat_kosong(self):
         self.client.force_authenticate(self.tablet)
-        self.assertEqual(self.client.get("/api/tablet/queue/").data["results"], [])
+        self.assertEqual(self.state(), {"mode": "scan"})
 
-    def test_antrean_berisi_ringkasan_dan_urut_waktu(self):
+    def test_transaksi_pertama_tampil_kedua_menunggu_dan_dipilih_petugas(self):
         first = self.make(self.ani, items=2)
         second = self.make(self.budi)
-        res = self.client.get("/api/tablet/queue/")
-        names = [r["name"] for r in res.data["results"]]
-        self.assertEqual(names, ["Ani", "Budi"])
-        head = res.data["results"][0]
-        self.assertEqual((head["transaction_id"], head["total"], head["jatah"], head["kekurangan"]), (first["id"], 12000, 8500, 3500))
-        self.assertEqual(head["items"][0]["name"], "Ayam")
-        self.assertEqual(head["shared_with"], [])
-        self.assertEqual(res.data["results"][1]["transaction_id"], second["id"])
+        head = self.state()["participant"]
+        self.assertEqual((head["name"], head["transaction_id"], head["total"], head["jatah"], head["kekurangan"]), ("Ani", first["id"], 12000, 8500, 3500))
+        self.assertEqual((head["items"][0]["name"], head["shared_with"]), ("Ayam", []))
+        self.assertIsNone(Transaction.objects.get(pk=second["id"]).tablet_shown_at)  # masuk daftar tunggu
 
-    def test_dua_barcode_dua_entri_dengan_nama_pasangan(self):
-        self.make(self.ani, self.budi)
-        res = self.client.get("/api/tablet/queue/").data["results"]
-        self.assertEqual([(r["name"], r["shared_with"]) for r in res], [("Ani", ["Budi"]), ("Budi", ["Ani"])])
+        self.sign(first["participants"][0]["id"])  # Ani selesai: tablet kembali ke scan
+        self.assertEqual(self.state(), {"mode": "scan"})  # yang menunggu tidak tampil otomatis
+        self.assertEqual(self.show(second["id"]).status_code, 200)
+        self.assertEqual(self.state()["participant"]["name"], "Budi")
 
-    def test_transaksi_batal_hilang_dari_antrean(self):
+    def test_dua_barcode_bergantian_dengan_nama_pasangan(self):
+        tx = self.make(self.ani, self.budi)
+        a, b = [p["id"] for p in tx["participants"]]
+        first = self.state()["participant"]
+        self.assertEqual((first["name"], first["shared_with"]), ("Ani", ["Budi"]))
+        self.sign(a)
+        second = self.state()["participant"]
+        self.assertEqual((second["name"], second["shared_with"]), ("Budi", ["Ani"]))
+        self.sign(b)
+        self.assertEqual(self.state(), {"mode": "scan"})
+
+    def test_transaksi_batal_kembali_ke_scan(self):
         tx = self.make(self.ani)
         self.client.force_authenticate(self.petugas)
         self.client.post(f"/api/transactions/{tx['id']}/cancel/")
         self.client.force_authenticate(self.tablet)
-        self.assertEqual(self.client.get("/api/tablet/queue/").data["results"], [])
+        self.assertEqual(self.state(), {"mode": "scan"})
 
-    def test_kedaluwarsa_hilang_dari_antrean(self):
+    def test_kedaluwarsa_kembali_ke_scan(self):
         self.make(self.ani)
         Transaction.objects.update(created_at=timezone.now() - timedelta(minutes=services.PENDING_TIMEOUT_MINUTES + 1))
-        self.assertEqual(self.client.get("/api/tablet/queue/").data["results"], [])
+        self.assertEqual(self.state(), {"mode": "scan"})
         self.assertTrue(AuditLog.objects.filter(action="transaction.expire").exists())
 
 
@@ -151,13 +168,13 @@ class SignTests(TabletBase):
         self.assertTrue(p.signature.name.endswith(".png"))
         with p.signature.open("rb") as f:
             self.assertTrue(f.read().startswith(b"\x89PNG"))
-        self.assertEqual(self.client.get("/api/tablet/queue/").data["results"], [])
+        self.assertEqual(self.client.get("/api/tablet/state/").data, {"mode": "scan"})
 
     def test_dua_pemilik_selesai_setelah_keduanya_tanda_tangan(self):
         tx = self.make(self.ani, self.budi)
         a, b = [p["id"] for p in tx["participants"]]
         self.assertEqual(self.sign(a).data["transaction_status"], "menunggu_ttd")
-        self.assertEqual([r["name"] for r in self.client.get("/api/tablet/queue/").data["results"]], ["Budi"])
+        self.assertEqual(self.client.get("/api/tablet/state/").data["participant"]["name"], "Budi")
         self.assertEqual(self.sign(b).data["transaction_status"], "selesai")
         self.assertEqual(Transaction.objects.get(pk=tx["id"]).status, "selesai")
 

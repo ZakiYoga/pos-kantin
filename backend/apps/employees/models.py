@@ -31,7 +31,7 @@ class Position(models.Model):
 
 
 class Employee(models.Model):
-    nik = models.CharField(max_length=30, unique=True)
+    nip = models.CharField(max_length=30, unique=True)
     name = models.CharField(max_length=150)
     position = models.ForeignKey(Position, on_delete=models.PROTECT, related_name="employees")
     shift = models.ForeignKey(Shift, on_delete=models.PROTECT, related_name="employees")
@@ -42,4 +42,4 @@ class Employee(models.Model):
         ordering = ["name", "id"]
 
     def __str__(self):
-        return f"{self.nik} - {self.name}"
+        return f"{self.nip} - {self.name}"

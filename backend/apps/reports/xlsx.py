@@ -41,6 +41,23 @@ def _header_row(ws, row, labels, widths):
     ws.print_title_rows = f"{row}:{row}"
 
 
+def _non_karyawan_sheet(wb, report):
+    """Sheet khusus pembelian langsung (karyawan dan tamu)."""
+    if "non_karyawan" not in report:
+        return
+    ws = _sheet(wb, "Pembelian Langsung", report, "Pembelian Langsung", first=False)
+    ws["A3"] = "Semua shift (pembelian langsung tidak punya shift)."
+    _header_row(ws, 6, ["Tanggal", "Jam", "Pembeli", "Item", "Total", "Petugas", "Status"], [13, 7, 12, 52, 14, 20, 12])
+    for i, r in enumerate(report["non_karyawan"], start=7):
+        ws.cell(row=i, column=1, value=r["date"]).number_format = "dd/mm/yyyy"
+        for col, key in enumerate(("time", "buyer", "items", "total", "petugas", "status"), start=2):
+            ws.cell(row=i, column=col, value=r[key])
+        ws.cell(row=i, column=5).number_format = RUPIAH
+        if r["status"] == "Batal":
+            for col in range(1, 8):
+                ws.cell(row=i, column=col).font = Font(color="888888")
+
+
 def _save(wb):
     buffer = BytesIO()
     wb.save(buffer)
@@ -50,13 +67,13 @@ def _save(wb):
 def jatah_xlsx(report):
     wb = Workbook()
     ws = _sheet(wb, "Jatah Makan", report, "Laporan Jatah Makan Karyawan")
-    _header_row(ws, 6, ["No", "Tanggal", "NIK", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"], [6, 13, 16, 34, 10, 16, 26])
+    _header_row(ws, 6, ["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"], [6, 13, 16, 34, 10, 16, 26])
     images = 0
     row = 7
     for r in report["rows"]:
         ws.cell(row=row, column=1, value=r["no"])
         ws.cell(row=row, column=2, value=r["date"]).number_format = "dd/mm/yyyy"
-        ws.cell(row=row, column=3, value=r["nik"])
+        ws.cell(row=row, column=3, value=r["nip"])
         ws.cell(row=row, column=4, value=r["name"])
         ws.cell(row=row, column=5, value=r["shift"])
         ws.cell(row=row, column=6, value=r["jatah"]).number_format = RUPIAH
@@ -77,26 +94,29 @@ def jatah_xlsx(report):
     total = ws.cell(row=row, column=6, value=report["total_jatah"])
     total.font, total.number_format = Font(bold=True), RUPIAH
     ws.cell(row=row, column=7, value=f"{len(report['rows'])} baris").font = Font(bold=True)
+    _non_karyawan_sheet(wb, report)
     return _save(wb)
 
 
 def detail_xlsx(report):
     wb = Workbook()
     ws = _sheet(wb, "Detail", report, "Laporan Detail per Karyawan", landscape=True)
+    if report.get("source_label"):
+        ws["A5"] = f"Jenis: {report['source_label']}"
     _header_row(
         ws, 6,
-        ["Tanggal", "Jam", "NIK", "Karyawan", "Jabatan", "Shift", "Menu", "Total", "Jatah terpakai", "Kekurangan", "Petugas", "Status", "Keterangan"],
-        [12, 7, 16, 28, 20, 9, 46, 13, 14, 13, 18, 20, 30],
+        ["Tanggal", "Jam", "NIP", "Karyawan", "Jabatan", "Shift", "Menu", "Total", "Jatah terpakai", "Kekurangan", "Petugas", "Status", "Keterangan", "Jenis"],
+        [12, 7, 16, 28, 20, 9, 46, 13, 14, 13, 18, 20, 30, 11],
     )
     row = 7
     for r in report["rows"]:
         menu = "\n".join(f"{i['name']} x{i['qty']} @{i['price']:,}".replace(",", ".") for i in r["items"]) or "Hanya nasi dan sayur"
         values = [
             r["date"], r["time"],
-            "\n".join(p["nik"] for p in r["participants"]),
+            "\n".join(p["nip"] for p in r["participants"]),
             "\n".join(p["name"] for p in r["participants"]),
             "\n".join(p["position"] for p in r["participants"]),
-            r["shift"], menu, r["total"], r["jatah"], r["kekurangan"], r["petugas"], r["status_label"], r["void_reason"],
+            r["shift"], menu, r["total"], r["jatah"], r["kekurangan"], r["petugas"], r["status_label"], r["void_reason"], r["kind_label"],
         ]
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=row, column=col, value=value)
@@ -113,6 +133,7 @@ def detail_xlsx(report):
         cell = ws.cell(row=row, column=col, value=t[key])
         cell.font, cell.number_format = Font(bold=True), RUPIAH
     ws.cell(row=row + 2, column=1, value="Jumlah transaksi: " + ", ".join(f"{k} {v}" for k, v in report["status_counts"].items()) + ". Transaksi batal tidak dihitung dalam total.")
+    _non_karyawan_sheet(wb, report)
     return _save(wb)
 
 
@@ -128,7 +149,11 @@ def summary_xlsx(report):
         (f"Mengambil jatah ({unit})", report["took"], None),
         (f"Tidak mengambil, jatah hangus ({unit})", report["not_took"], None),
         ("Total jatah terpakai", report["total_jatah"], RUPIAH),
-        ("Total kekurangan tunai", report["total_kekurangan"], RUPIAH),
+        ("Kekurangan transaksi jatah", report["total_kekurangan"], RUPIAH),
+        ("Pendapatan tambahan", report["total_tambahan"], RUPIAH),
+        ("Pembelian langsung karyawan", report["total_beli_karyawan"], RUPIAH),
+        ("Pembelian langsung tamu", report["total_beli_tamu"], RUPIAH),
+        ("Total uang tunai yang harus disetor", report["total_setoran"], RUPIAH),
     ]
     for i, (label, value, fmt) in enumerate(figures, start=7):
         ws.cell(row=i, column=1, value=label)
@@ -143,4 +168,5 @@ def summary_xlsx(report):
         top.cell(row=6 + i, column=2, value=m["name"])
         top.cell(row=6 + i, column=3, value=m["qty"])
         top.cell(row=6 + i, column=4, value=m["value"]).number_format = RUPIAH
+    _non_karyawan_sheet(wb, report)
     return _save(wb)

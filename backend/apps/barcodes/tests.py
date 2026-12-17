@@ -19,8 +19,8 @@ class BarcodeBase(APITestCase):
         self.petugas = User.objects.create_user("petugas", password="x", role=Role.PETUGAS_KANTIN)
         self.client.force_authenticate(self.admin)
 
-    def employee(self, nik, name=None, **kw):
-        return Employee.objects.create(nik=nik, name=name or f"Karyawan {nik}", position=self.staff, shift=self.pagi, **kw)
+    def employee(self, nip, name=None, **kw):
+        return Employee.objects.create(nip=nip, name=name or f"Karyawan {nip}", position=self.staff, shift=self.pagi, **kw)
 
 
 class ServiceTests(BarcodeBase):

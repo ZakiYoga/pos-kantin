@@ -7,7 +7,7 @@ from apps.employees.models import Employee
 
 class EmployeeBarcode(models.Model):
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="barcodes")
-    code = models.CharField(max_length=32, unique=True)  # token acak, bukan NIK
+    code = models.CharField(max_length=32, unique=True)  # token acak, bukan NIP
     is_active = models.BooleanField(default=True)
     issued_at = models.DateTimeField(default=timezone.now)
     revoked_at = models.DateTimeField(null=True, blank=True)

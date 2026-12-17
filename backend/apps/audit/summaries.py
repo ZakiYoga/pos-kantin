@@ -10,6 +10,8 @@ LABELS = {
     "transaction.cancel": "Batalkan transaksi",
     "transaction.void": "Void transaksi",
     "transaction.expire": "Transaksi kedaluwarsa",
+    "transaction.revise": "Ubah pesanan",
+    "transaction.merge": "Gabung transaksi",
 }
 
 
@@ -25,13 +27,17 @@ def summarize(action, d):
         if action == "barcode.generate":
             return f"{d['count']} barcode dibuat"
         if action == "barcode.reissue":
-            return f"NIK {d['nik']}. Alasan: {d['reason']}"
+            return f"NIP {d.get('nip') or d['nik']}. Alasan: {d['reason']}"
         if action == "menu.price_change":
             return f"{d['name']}: {rupiah(d['old'])} → {rupiah(d['new'])}"
         if action == "transaction.cancel":
             return f"Total {rupiah(d['total'])}. Alasan: {d['reason']}"
         if action == "transaction.void":
             return f"Total {rupiah(d['total'])}. Alasan: {d['reason']}"
+        if action == "transaction.revise":
+            return f"Total {rupiah(d['old_total'])} → {rupiah(d['new_total'])}; {d['cleared_signatures']} tanda tangan dihapus"
+        if action == "transaction.merge":
+            return f"Transaksi #{d['merged_id']} digabung ke #{d['into_id']}"
         if action == "transaction.expire":
             return f"Tidak ditandatangani dalam {d['timeout_minutes']} menit (total {rupiah(d['total'])})"
     except (KeyError, TypeError):

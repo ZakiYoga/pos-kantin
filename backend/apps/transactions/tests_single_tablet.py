@@ -43,10 +43,10 @@ class SingleTabletTests(TabletBase):
         self.assertEqual(res.status_code, 403)
         self.assertEqual(Transaction.objects.get(pk=self.tx["id"]).status, "menunggu_ttd")
 
-    def test_mode_nyala_antrean_tetap_khusus_tablet(self):
+    def test_mode_nyala_layar_tablet_tetap_khusus_tablet(self):
         update_setting("mode_satu_tablet", True, self.admin)
         self.as_user(self.petugas)
-        self.assertEqual(self.client.get("/api/tablet/queue/").status_code, 403)
+        self.assertEqual(self.client.get("/api/tablet/state/").status_code, 403)
 
     def test_tablet_tetap_bisa_tanda_tangan_kapan_pun(self):
         for on in (False, True):

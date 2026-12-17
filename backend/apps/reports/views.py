@@ -62,6 +62,8 @@ class ReportView(APIView):
             raise ValidationError({"detail": str(exc)})
         if output == "json":
             return Response(self.preview(report))
+        if output == "xlsx":
+            report["non_karyawan"] = services.non_karyawan_rows(period)  # sheet khusus; PDF tidak memuatnya
         body = self.render(output, report, request.user.display_name)
         response = HttpResponse(body, content_type=CONTENT_TYPES[output])
         response["Content-Disposition"] = f'attachment; filename="laporan-{self.name}-{period.file_part}.{output}"'
@@ -81,7 +83,7 @@ class JatahReportView(ReportView):
 
     def preview(self, report):
         rows = [
-            {"no": r["no"], "date": r["date"].isoformat(), "nik": r["nik"], "name": r["name"], "shift": r["shift"], "jatah": r["jatah"], "signed": bool(r["signature_path"])}
+            {"no": r["no"], "date": r["date"].isoformat(), "nip": r["nip"], "name": r["name"], "shift": r["shift"], "jatah": r["jatah"], "signed": bool(r["signature_path"])}
             for r in report["rows"][:PREVIEW_ROWS]
         ]
         return {**_head(report), "total_rows": len(report["rows"]), "total_jatah": report["total_jatah"], "rows": rows}
@@ -95,7 +97,9 @@ class DetailReportView(ReportView):
     name = "detail"
 
     def build(self, request, period, shift_id):
-        return services.build_detail(period, shift_id, _int(request.query_params, "employee"), _int(request.query_params, "position"))
+        return services.build_detail(
+            period, shift_id, _int(request.query_params, "employee"), _int(request.query_params, "position"), request.query_params.get("source") or None
+        )
 
     def preview(self, report):
         rows = [
@@ -110,6 +114,8 @@ class DetailReportView(ReportView):
                 "petugas": r["petugas"],
                 "status": r["status"],
                 "status_label": r["status_label"],
+                "kind": r["kind"],
+                "kind_label": r["kind_label"],
             }
             for r in report["rows"][:PREVIEW_ROWS]
         ]

@@ -66,7 +66,7 @@ class SummaryTests(APITestCase):
             "shift.update_hours": {"name": "Pagi", "old": "06:00-14:00", "new": "07:00-15:00"},
             "employee.import": {"total": 5, "created": 3, "updated": 1, "failed": 1, "new_positions": 0},
             "barcode.generate": {"count": 4},
-            "barcode.reissue": {"nik": "1", "reason": "Hilang"},
+            "barcode.reissue": {"nip": "1", "reason": "Hilang"},
             "transaction.cancel": {"reason": "Salah", "total": 6000},
             "transaction.void": {"reason": "Salah", "total": 6000},
         }

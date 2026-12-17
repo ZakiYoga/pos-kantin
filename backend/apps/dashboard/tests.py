@@ -26,10 +26,10 @@ class DashboardTests(APITestCase):
         self.ayam = MenuItem.objects.create(name="Ayam", category="lauk", price=6000)
         self.people = []
         for i in range(4):
-            e = Employee.objects.create(nik=str(i), name=f"Orang {i}", position=staff, shift=pagi)
+            e = Employee.objects.create(nip=str(i), name=f"Orang {i}", position=staff, shift=pagi)
             barcode_services.reissue(e.pk, "awal", None)
             self.people.append(e)
-        off = Employee.objects.create(nik="9", name="Shift malam", position=staff, shift=malam)  # di luar cakupan
+        off = Employee.objects.create(nip="9", name="Shift malam", position=staff, shift=malam)  # di luar cakupan
         barcode_services.reissue(off.pk, "awal", None)
         self.client.force_authenticate(self.petugas)
 
