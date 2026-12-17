@@ -1,8 +1,5 @@
-import "@mantine/dates/styles.css";
-import "dayjs/locale/id";
-
 import { Alert, Badge, Button, Center, Group, Loader, Modal, Pagination, Select, Stack, Table, Text, TextInput, Title } from "@mantine/core";
-import { DatePickerInput, DatesProvider } from "@mantine/dates";
+import { DatePickerInput } from "@mantine/dates";
 import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
@@ -16,7 +13,7 @@ import { rupiah } from "../lib/format";
 import type { TransactionDetail } from "../lib/kasirApi";
 
 const PAGE_SIZE = 20;
-const STATUS_LABEL: Record<string, string> = { menunggu_ttd: "Menunggu tanda tangan", selesai: "Selesai", batal: "Batal" };
+const STATUS_LABEL: Record<string, string> = { menunggu_ttd: "Menunggu tanda tangan", selesai: "Selesai", batal: "Dibatalkan" };
 const STATUS_COLOR: Record<string, string> = { menunggu_ttd: "yellow", selesai: "gray", batal: "red" };
 
 type Row = TransactionDetail & { petugas_id: number };
@@ -36,30 +33,30 @@ function VoidModal({ tx, onClose }: { tx: Row | null; onClose: () => void }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["history"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      notifications.show({ color: "green", message: "Transaksi di-void. Jatah karyawan tersedia kembali." });
+      notifications.show({ color: "green", message: "Transaksi dibatalkan. Jatah karyawan tersedia kembali." });
       onClose();
     },
     onError: (err) => setError(fieldErrors(err).reason ?? errorMessage(err)),
   });
 
   return (
-    <Modal opened={tx !== null} onClose={onClose} title="Void transaksi" centered>
+    <Modal opened={tx !== null} onClose={onClose} title="Batalkan transaksi" centered>
       {tx && (
         <Stack gap="md">
           <Text>
-            Void transaksi {tx.participants.map((p) => p.name).join(", ")} ({rupiah(tx.total)})? Jatah kembali tersedia dan transaksi tidak masuk laporan jatah. Tindakan ini dicatat di log aktivitas.
+            Batalkan transaksi {tx.participants.map((p) => p.name).join(", ")} ({rupiah(tx.total)})? Jatah kembali tersedia dan transaksi tidak masuk laporan jatah. Tindakan ini dicatat di log aktivitas.
           </Text>
-          <TextInput label="Alasan" placeholder="Contoh: salah memilih menu" value={reason} onChange={(e) => setReason(e.currentTarget.value)} error={error} data-autofocus />
+          <TextInput label="Alasan pembatalan" placeholder="Contoh: salah memilih menu" value={reason} onChange={(e) => setReason(e.currentTarget.value)} error={error} data-autofocus />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
-              Batal
+              Kembali
             </Button>
             <Button
               color="red"
               loading={run.isPending}
               onClick={() => (reason.trim() ? run.mutate(tx.id) : setError("Alasan wajib diisi."))}
             >
-              Void transaksi
+              Batalkan transaksi
             </Button>
           </Group>
         </Stack>
@@ -72,13 +69,13 @@ export function Riwayat() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const isAdmin = user?.role === "super_admin";
-  const [date, setDate] = useState<Date>(new Date());
+  const [date, setDate] = useState<string>(dayjs().format("YYYY-MM-DD"));
   const [status, setStatus] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [cancelTarget, setCancelTarget] = useState<Row | null>(null);
   const [voidTarget, setVoidTarget] = useState<Row | null>(null);
 
-  const day = dayjs(date).format("YYYY-MM-DD");
+  const day = date;
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["history", { day, status, page, isAdmin }],
     queryFn: async () =>
@@ -114,7 +111,7 @@ export function Riwayat() {
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   return (
-    <DatesProvider settings={{ locale: "id", firstDayOfWeek: 1 }}>
+    <>
       <Stack gap="lg">
         <Title order={2}>Riwayat transaksi</Title>
         <Group align="flex-end">
@@ -131,7 +128,7 @@ export function Riwayat() {
                   setPage(1);
                 }
               }}
-              maxDate={new Date()}
+              maxDate={dayjs().format("YYYY-MM-DD")}
             />
           ) : (
             <Text c="dimmed">Transaksi hari ini</Text>
@@ -209,9 +206,9 @@ export function Riwayat() {
                                 Batalkan
                               </Button>
                             )}
-                            {isAdmin && t.status !== "batal" && (
+                            {isAdmin && t.status === "selesai" && (
                               <Button size="sm" variant="subtle" color="red" onClick={() => setVoidTarget(t)}>
-                                Void
+                                Batalkan
                               </Button>
                             )}
                           </Group>
@@ -242,6 +239,6 @@ export function Riwayat() {
         />
         <VoidModal tx={voidTarget} onClose={() => setVoidTarget(null)} />
       </Stack>
-    </DatesProvider>
+    </>
   );
 }

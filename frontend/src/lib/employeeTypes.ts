@@ -14,7 +14,7 @@ export interface Position {
 
 export interface Employee {
   id: number;
-  nik: string;
+  nip: string;
   name: string;
   department: string;
   position: number;
@@ -37,5 +37,5 @@ export interface ImportResult {
   updated: number;
   failed: number;
   new_positions: number;
-  errors: { row: number; nik: string; message: string }[];
+  errors: { row: number; nip: string; message: string }[];
 }

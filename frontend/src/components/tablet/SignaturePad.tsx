@@ -10,44 +10,19 @@ interface Props {
   height?: number;
 }
 
-// Kanvas mengikuti lebar kontainer.
-export function SignaturePad({
-  padRef,
-  hasInk,
-  onBegin,
-  height = 280,
-}: Props) {
+// Kanvas mengikuti lebar kontainer. Latar transparan; PDF laporan menaruhnya di atas putih.
+export function SignaturePad({ padRef, hasInk, onBegin, height = 280 }: Props) {
   const { ref, width } = useElementSize();
-
   return (
     <div
       ref={ref}
-      style={{
-        position: "relative",
-        height,
-        background: "#fff",
-        border: "2px solid var(--mantine-color-gray-5)",
-        borderRadius: 4,
-      }}
+      style={{ position: "relative", height, background: "#fff", border: "2px solid var(--mantine-color-gray-5)", borderRadius: 4 }}
     >
       {!hasInk && (
-        <Text
-          c="dimmed"
-          size="xl"
-          ta="center"
-          style={{
-            position: "absolute",
-            inset: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            pointerEvents: "none",
-          }}
-        >
+        <Text c="dimmed" size="xl" ta="center" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
           Tanda tangan di sini
         </Text>
       )}
-
       {width > 0 && (
         <SignatureCanvas
           ref={padRef}
@@ -55,11 +30,7 @@ export function SignaturePad({
           minWidth={1.5}
           maxWidth={3.5}
           onBegin={onBegin}
-          canvasProps={{
-            width: width - 4,
-            height: height - 4,
-            style: { display: "block" },
-          }}
+          canvasProps={{ width: width - 4, height: height - 4, style: { display: "block" } }}
         />
       )}
     </div>

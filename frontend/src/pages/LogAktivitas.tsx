@@ -1,8 +1,5 @@
-import "@mantine/dates/styles.css";
-import "dayjs/locale/id";
-
 import { Alert, Button, Center, Code, Group, Loader, Modal, Pagination, Select, Stack, Table, Text, Title } from "@mantine/core";
-import { DatePickerInput, DatesProvider, type DatesRangeValue } from "@mantine/dates";
+import { DatePickerInput, type DatesRangeValue } from "@mantine/dates";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { useState } from "react";
@@ -57,7 +54,7 @@ export function LogAktivitas() {
   const filtered = Boolean(action || from || to);
 
   return (
-    <DatesProvider settings={{ locale: "id", firstDayOfWeek: 1 }}>
+    <>
       <Stack gap="lg">
         <Title order={2}>Log aktivitas</Title>
         <Group align="flex-end">
@@ -165,6 +162,6 @@ export function LogAktivitas() {
           )}
         </Modal>
       </Stack>
-    </DatesProvider>
+    </>
   );
 }

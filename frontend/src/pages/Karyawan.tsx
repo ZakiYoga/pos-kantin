@@ -103,7 +103,7 @@ export function Karyawan() {
         <TextInput
           size="md"
           w={280}
-          placeholder="Cari nama atau NIK"
+          placeholder="Cari nama atau NIP"
           leftSection={<IconSearch size={16} stroke={1.5} />}
           value={searchInput}
           onChange={(e) => setSearchInput(e.currentTarget.value)}
@@ -160,7 +160,7 @@ export function Karyawan() {
             <Table verticalSpacing="sm" highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th>NIK</Table.Th>
+                  <Table.Th>NIP</Table.Th>
                   <Table.Th>Nama</Table.Th>
                   <Table.Th>Jabatan</Table.Th>
                   <Table.Th>Shift</Table.Th>
@@ -171,7 +171,7 @@ export function Karyawan() {
               <Table.Tbody>
                 {data?.results.map((e) => (
                   <Table.Tr key={e.id}>
-                    <Table.Td>{e.nik}</Table.Td>
+                    <Table.Td>{e.nip}</Table.Td>
                     <Table.Td fw={500}>{e.name}</Table.Td>
                     <Table.Td>{e.position_name}</Table.Td>
                     <Table.Td>{e.shift_name}</Table.Td>

@@ -3,7 +3,7 @@ import { api, errorMessage } from "./api";
 
 export interface BarcodeEmployee {
   id: number;
-  nik: string;
+  nip: string;
   name: string;
   position_name: string;
   shift_name: string;

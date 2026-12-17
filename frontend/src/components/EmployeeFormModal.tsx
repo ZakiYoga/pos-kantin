@@ -12,7 +12,7 @@ interface Props {
   onClose: () => void;
 }
 
-const empty = { nik: "", name: "", position: "", shift: "", department: "" };
+const empty = { nip: "", name: "", position: "", shift: "", department: "" };
 
 export function EmployeeFormModal({ opened, employee, onClose }: Props) {
   const queryClient = useQueryClient();
@@ -38,7 +38,7 @@ export function EmployeeFormModal({ opened, employee, onClose }: Props) {
     setValues(
       employee
         ? {
-            nik: employee.nik,
+            nip: employee.nip,
             name: employee.name,
             position: String(employee.position),
             shift: String(employee.shift),
@@ -58,7 +58,7 @@ export function EmployeeFormModal({ opened, employee, onClose }: Props) {
   const save = useMutation({
     mutationFn: async () => {
       const body = {
-        nik: values.nik.trim(),
+        nip: values.nip.trim(),
         name: values.name.trim(),
         position: Number(values.position),
         shift: Number(values.shift),
@@ -80,7 +80,7 @@ export function EmployeeFormModal({ opened, employee, onClose }: Props) {
 
   const submit = () => {
     const required: Record<string, string> = {};
-    if (!values.nik.trim()) required.nik = "NIK wajib diisi.";
+    if (!values.nip.trim()) required.nip = "NIP wajib diisi.";
     if (!values.name.trim()) required.name = "Nama wajib diisi.";
     if (!values.position) required.position = "Pilih jabatan.";
     if (!values.shift) required.shift = "Pilih shift.";
@@ -99,7 +99,7 @@ export function EmployeeFormModal({ opened, employee, onClose }: Props) {
             {general}
           </Alert>
         )}
-        <TextInput label="NIK" value={values.nik} onChange={(e) => set("nik")(e.currentTarget.value)} error={errors.nik} data-autofocus />
+        <TextInput label="NIP" value={values.nip} onChange={(e) => set("nip")(e.currentTarget.value)} error={errors.nip} data-autofocus />
         <TextInput label="Nama" value={values.name} onChange={(e) => set("name")(e.currentTarget.value)} error={errors.name} />
         <Select
           size="lg"

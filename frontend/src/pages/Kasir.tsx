@@ -1,18 +1,20 @@
-import { Alert, Button, Center, Divider, Group, Loader, Modal, Paper, Stack, Text, Title } from "@mantine/core";
+import { Alert, Button, Center, Divider, Group, Loader, Paper, Select, Stack, Text, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { MenuGrid } from "../components/kasir/MenuGrid";
-import { SigningDialog } from "../components/kasir/SigningDialog";
 import { ScanBox } from "../components/kasir/ScanBox";
+import { SigningDialog } from "../components/kasir/SigningDialog";
 import { api, errorMessage } from "../lib/api";
 import { rupiah } from "../lib/format";
-import { calculate, type ScannedPerson, type ScanResult, type TransactionDetail } from "../lib/kasirApi";
+import { calculate, type Queue, type ScanResult, type TransactionDetail } from "../lib/kasirApi";
 import type { MenuItem } from "../lib/menuApi";
 import { useKeepAwake } from "../lib/useKeepAwake";
+import { playSound } from "../lib/sound";
 
-type Scanning = null | "first" | "second";
+const names = (t: TransactionDetail) => t.participants.map((p) => p.name).join(" & ");
+const time = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
 function Figure({ label, value, big }: { label: string; value: string; big?: boolean }) {
   return (
@@ -20,25 +22,10 @@ function Figure({ label, value, big }: { label: string; value: string; big?: boo
       <Text size={big ? "lg" : "md"} fw={big ? 600 : 400} c={big ? undefined : "dimmed"}>
         {label}
       </Text>
-      <Text fw={700} fz={big ? 34 : 22}>
+      <Text fw={700} fz={big ? 30 : 22} style={{ whiteSpace: "nowrap" }}>
         {value}
       </Text>
     </Group>
-  );
-}
-
-function PersonLine({ name, nik, shift, extra }: { name: string; nik: string; shift?: string; extra?: ReactNode }) {
-  return (
-    <div>
-      <Text fw={700} fz={26} lh={1.2}>
-        {name}
-      </Text>
-      <Text c="dimmed">
-        NIK {nik}
-        {shift ? ` · Shift ${shift}` : ""}
-      </Text>
-      {extra}
-    </div>
   );
 }
 
@@ -46,13 +33,14 @@ export function Kasir() {
   useKeepAwake();
   const queryClient = useQueryClient();
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [people, setPeople] = useState<ScannedPerson[]>([]);
-  const [scanning, setScanning] = useState<Scanning>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null); // draft yang sedang dihitung
+  const [direct, setDirect] = useState(false); // pembelian langsung (tanpa kartu)
+  const [buyer, setBuyer] = useState<"karyawan" | "tamu" | null>(null);
+  const [signingId, setSigningId] = useState<number | null>(null);
+  const [cancelling, setCancelling] = useState<TransactionDetail | null>(null);
+  const [scanning, setScanning] = useState(true);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [txId, setTxId] = useState<number | null>(null);
-  const [confirmCancel, setConfirmCancel] = useState(false);
-  const [confirmStaple, setConfirmStaple] = useState(false);
-  const [signingOpen, setSigningOpen] = useState(false);
+
 
   const menu = useQuery({
     queryKey: ["menu", "active"],
@@ -60,289 +48,344 @@ export function Kasir() {
     refetchOnMount: "always",
   });
 
-  // Mode satu tablet: tanda tangan di tablet kasir ini (diatur super_admin di Pengaturan)
   const config = useQuery({
     queryKey: ["kasir", "config"],
-    queryFn: async () => (await api.get<{ single_tablet_mode: boolean }>("/transactions/config/")).data,
+    queryFn: async () => (await api.get<{ single_tablet_mode: boolean; require_signature: boolean }>("/transactions/config/")).data,
     refetchOnMount: "always",
+    refetchInterval: 5000,
   });
   const singleMode = config.data?.single_tablet_mode ?? false;
+  const needSign = config.data?.require_signature ?? true;
 
-  // Setelah transaksi dikirim, cek status tiap 2 detik sampai selesai atau batal
-  const tx = useQuery({
-    queryKey: ["transaction", txId],
-    queryFn: async () => (await api.get<TransactionDetail>(`/transactions/${txId}/`)).data,
-    enabled: txId !== null,
+  const queue = useQuery({
+    queryKey: ["kasir", "queue"],
+    queryFn: async () => (await api.get<Queue>("/transactions/queue/")).data,
+    refetchInterval: 3000,
+  });
+  const drafts = queue.data?.drafts ?? [];
+  const shown = queue.data?.shown ?? null;
+  const waiting = [...(shown ? [shown] : []), ...(queue.data?.waiting ?? [])];
+  const selected = drafts.find((t) => t.id === selectedId) ?? null;
+
+  // Transaksi yang layar tanda tangannya sedang dibuka (mode satu tablet)
+  const signing = useQuery({
+    queryKey: ["transaction", signingId],
+    queryFn: async () => (await api.get<TransactionDetail>(`/transactions/${signingId}/`)).data,
+    enabled: signingId !== null,
     refetchInterval: (q) => (q.state.data?.status === "menunggu_ttd" ? 2000 : false),
   });
 
-  const reset = () => {
+  // Reset signingId setelah transaksi tidak lagi menunggu tanda tangan
+  useEffect(() => {
+    const s = signing.data?.status;
+    if (s && s !== "menunggu_ttd") {
+      if (s === "batal") notifications.show({ color: "yellow", message: "Transaksi dibatalkan atau kedaluwarsa." });
+      setSigningId(null);
+    }
+  }, [signing.data?.status]);
+
+  const refreshQueue = () => queryClient.invalidateQueries({ queryKey: ["kasir", "queue"] });
+  const failed = (title: string) => (err: unknown) => {
+    notifications.show({ color: "red", title, message: errorMessage(err) });
+    void refreshQueue();
+  };
+
+  const backToQueue = () => {
+    setSelectedId(null);
+    setDirect(false);
+    setBuyer(null);
     setQuantities({});
-    setPeople([]);
-    setScanning(null);
     setScanError(null);
-    setTxId(null);
-    setConfirmCancel(false);
-    setConfirmStaple(false);
-    setSigningOpen(false);
+  };
+
+  const select = (t: TransactionDetail) => {
+    setSelectedId(t.id);
+    setQuantities(Object.fromEntries(t.items.map((i) => [i.menu, i.qty])));
   };
 
   const scan = useMutation({
-    mutationFn: async (code: string) => ({ code, ...(await api.post<ScanResult>("/transactions/scan/", { code })).data }),
-    onSuccess: (person) => {
-      if (people.some((p) => p.employee.id === person.employee.id)) {
-        setScanError("Kartu ini sudah dipindai.");
-        return;
-      }
-      setPeople((prev) => [...prev, person]);
-      setScanning(null);
+    mutationFn: async (code: string) => (await api.post<ScanResult>("/transactions/scan/", { code })).data,
+    onSuccess: ({ kind, created, employee, transaction }) => {
       setScanError(null);
+      if (kind === "tambahan") {
+        playSound("error");
+        setScanError(`Jatah makan ${employee.name} hari ini sudah diklaim.`);
+      } else if (created) {
+        playSound("success");
+        if (singleMode && transaction.status === "menunggu_ttd") {
+          queryClient.setQueryData(["transaction", transaction.id], transaction);
+          setSigningId(transaction.id);
+        }
+        const message = !employee.jatah_box
+          ? `${employee.name} masuk antrean.`
+          : transaction.status === "selesai"
+            ? `Box makan ${employee.name} tercatat.`
+            : singleMode
+              ? `Box makan ${employee.name} tercatat. Silakan tanda tangan.`
+              : transaction.tablet_shown
+                ? `Box makan ${employee.name} tercatat. Silakan tanda tangan di tablet.`
+                : `Box makan ${employee.name} tercatat. Menunggu giliran tanda tangan.`;
+        notifications.show({ color: "green", message });
+      } else {
+        playSound("error");
+        const where = transaction.status === "draft" ? "sudah ada di antrean" : "sedang menunggu tanda tangan";
+        setScanError(`${employee.name} ${where}.`);
+      }
+      void refreshQueue();
     },
-    onError: (err) => setScanError(errorMessage(err)),
+    onError: (err) => {
+      playSound("error");
+      setScanError(errorMessage(err));
+    },
   });
 
-  const submit = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post<TransactionDetail>("/transactions/", {
-          items: Object.entries(quantities)
-            .filter(([, qty]) => qty > 0)
-            .map(([id, qty]) => ({ menu: Number(id), qty })),
-          codes: people.map((p) => p.code),
-          // Tanpa menu = hanya nasi dan sayur; server mewajibkan konfirmasi eksplisit ini
-          staple_only: !Object.values(quantities).some((qty) => qty > 0),
-        })
-      ).data,
-    onSuccess: (data) => {
-      queryClient.setQueryData(["transaction", data.id], data);
-      setTxId(data.id);
-      setConfirmStaple(false);
-      if (singleMode) setSigningOpen(true);
+  const orderItems = () =>
+    Object.entries(quantities)
+      .filter(([, qty]) => qty > 0)
+      .map(([id, qty]) => ({ menu: Number(id), qty }));
+
+  const send = useMutation({
+    mutationFn: async (id: number) => {
+      await api.put(`/transactions/${id}/items/`, { items: orderItems() });
+      return (await api.post<TransactionDetail>(`/transactions/${id}/send/`, { show: !singleMode })).data;
     },
-    // Data kasir tetap ada agar petugas bisa memperbaiki (mis. Ganti karyawan) tanpa mengulang dari awal
-    onError: (err) => {
-      setConfirmStaple(false);
-      notifications.show({ color: "red", title: "Transaksi gagal", message: errorMessage(err) });
+    onSuccess: (t) => {
+      backToQueue();
+      if (t.status === "selesai") {
+        notifications.show({ color: "green", message: "Transaksi selesai." });
+      } else if (singleMode) {
+        queryClient.setQueryData(["transaction", t.id], t);
+        setSigningId(t.id);
+      }
+      void refreshQueue();
     },
+    onError: failed("Transaksi gagal"),
+  });
+
+  const purchase = useMutation({
+    mutationFn: () => api.post("/transactions/non-karyawan/", { items: orderItems(), buyer_type: buyer }),
+    onSuccess: () => {
+      notifications.show({ color: "green", message: "Pembelian langsung disimpan." });
+      backToQueue();
+    },
+    onError: failed("Pembelian gagal"),
+  });
+
+  const merge = useMutation({
+    mutationFn: async (ids: number[]) => (await api.post<TransactionDetail>("/transactions/merge/", { ids })).data,
+    onSuccess: async (t) => {
+      await refreshQueue();
+      select(t);
+    },
+    onError: failed("Gagal menggabungkan"),
+  });
+
+  const show = useMutation({
+    mutationFn: (id: number) => api.post(`/transactions/${id}/show/`),
+    onSuccess: () => void refreshQueue(),
+    onError: failed("Gagal menampilkan di tablet"),
   });
 
   const cancel = useMutation({
-    mutationFn: async () => (await api.post(`/transactions/${txId}/cancel/`)).data,
-    onSuccess: () => {
-      notifications.show({ color: "green", message: "Transaksi dibatalkan. Jatah karyawan tersedia kembali." });
-      reset();
+    mutationFn: (id: number) => api.post(`/transactions/${id}/cancel/`),
+    onSuccess: (_, id) => {
+      if (id === selectedId) backToQueue();
+      setCancelling(null);
+      void refreshQueue();
     },
     onError: (err) => {
-      setConfirmCancel(false);
-      notifications.show({ color: "red", title: "Gagal membatalkan", message: errorMessage(err) });
-      queryClient.invalidateQueries({ queryKey: ["transaction", txId] });
+      setCancelling(null);
+      failed("Gagal membatalkan")(err);
     },
   });
 
   const items = menu.data ?? [];
-  const lines = items.filter((i) => (quantities[i.id] ?? 0) > 0);
-  const total = lines.reduce((sum, i) => sum + i.price * quantities[i.id], 0);
-  const allowance = people.reduce((sum, p) => sum + p.allowance, 0);
+  const total = items.reduce((sum, i) => sum + i.price * (quantities[i.id] ?? 0), 0);
+  const allowance = selected?.allowance ?? 0;
   const calc = calculate(total, allowance);
-  const locked = txId !== null || submit.isPending;
+  const busy = send.isPending || purchase.isPending || merge.isPending;
+  const mergeable = selected?.participants.length === 1 ? drafts.filter((t) => t.id !== selected.id && t.participants.length === 1) : [];
 
-  const setQty = (id: number, qty: number) => setQuantities((prev) => ({ ...prev, [id]: Math.max(0, qty) }));
-  const startScan = (which: Exclude<Scanning, null>) => {
-    setScanError(null);
-    setScanning(which);
-  };
-
-  const renderPanel = () => {
-    // 5. Transaksi sudah dikirim: menunggu tanda tangan
-    if (txId !== null) {
-      const t = tx.data;
-      if (!t) {
-        return tx.isError ? (
-          <Alert color="red" title="Status transaksi tidak dapat dimuat">
-            <Text>{errorMessage(tx.error)}</Text>
-          </Alert>
-        ) : (
-          <Center py="xl">
-            <Loader />
-          </Center>
-        );
-      }
-      return (
-        <Stack gap="md">
-          <Stack gap="sm">
-            {t.participants.map((p) => (
-              <PersonLine
-                key={p.id}
-                name={p.name}
-                nik={p.nik}
-                extra={t.participants.length > 1 || p.signed ? <Text size="sm">{p.signed ? "Sudah tanda tangan" : "Belum tanda tangan"}</Text> : undefined}
-              />
-            ))}
-          </Stack>
-          <Divider />
-          <Figure label="Total" value={rupiah(t.total)} />
-          <Figure label="Jatah dipakai" value={rupiah(t.jatah_dipakai)} />
-          <Figure label="Kekurangan (bayar tunai)" value={rupiah(t.kekurangan)} big />
-          <Divider />
-          {t.status === "menunggu_ttd" && (
-            <>
-              {singleMode ? (
-                <>
-                  <Text fw={600}>Serahkan tablet ke karyawan untuk tanda tangan.</Text>
-                  <Button onClick={() => setSigningOpen(true)}>Buka layar tanda tangan</Button>
-                </>
-              ) : (
-                <Group gap="sm" wrap="nowrap">
-                  <Loader size="sm" />
-                  <Text fw={600}>Menunggu tanda tangan di tablet</Text>
-                </Group>
-              )}
-              <Button variant="default" color="red" onClick={() => setConfirmCancel(true)}>
-                Batalkan transaksi
-              </Button>
-            </>
-          )}
-          {t.status === "selesai" && (
-            <>
-              <Text fw={600} c="green.8">
-                Transaksi selesai.
-              </Text>
-              <Button onClick={reset}>Transaksi baru</Button>
-            </>
-          )}
-          {t.status === "batal" && (
-            <>
-              <div>
-                <Text fw={600} c="red.7">
-                  Transaksi dibatalkan.
-                </Text>
-                {t.void_reason && <Text size="sm" c="dimmed">{t.void_reason}</Text>}
-              </div>
-              <Button onClick={reset}>Transaksi baru</Button>
-            </>
-          )}
-        </Stack>
-      );
-    }
-
-    // 2. Menunggu scan
-    if (scanning) {
-      return (
-        <ScanBox
-          title={scanning === "first" ? "Scan kartu karyawan" : "Scan kartu karyawan kedua"}
-          loading={scan.isPending}
-          error={scanError}
-          onScan={(code) => scan.mutate(code)}
-          onCancel={() => setScanning(null)}
+  const renderOrder = (t: TransactionDetail) => (
+    <Stack gap="md">
+      <div>
+        <Text fw={700} fz={26} lh={1.2}>
+          {names(t)}
+        </Text>
+        <Text c="dimmed">
+          NIP {t.participants.map((p) => p.nip).join(", ")} · Shift {t.shift_name}
+        </Text>
+      </div>
+      <Divider />
+      <Figure label="Total" value={rupiah(total)} />
+      <Figure label="Jatah" value={rupiah(allowance)} />
+      <Figure label="Bayar tunai" value={rupiah(calc.shortfall)} big />
+      {calc.forfeited > 0 && total > 0 && (
+        <Text size="sm" c="dimmed">
+          Sisa jatah {rupiah(calc.forfeited)} hangus.
+        </Text>
+      )}
+      <Divider />
+      <Button size="lg" disabled={total === 0} loading={send.isPending} onClick={() => send.mutate(t.id)}>
+        {needSign
+          ? calc.shortfall > 0 ? "Uang diterima, lanjut TTD" : "Lanjut tanda tangan"
+          : calc.shortfall > 0 ? "Uang diterima, simpan" : "Simpan"}
+      </Button>
+      {mergeable.length > 0 && (
+        <Select
+          placeholder="Gabung dengan karyawan lain"
+          data={mergeable.map((m) => ({ value: String(m.id), label: names(m) }))}
+          value={null}
+          onChange={(v) => v && merge.mutate([t.id, Number(v)])}
+          disabled={busy}
         />
-      );
-    }
+      )}
+      <Button variant="default" onClick={backToQueue} disabled={busy}>
+        Kembali ke antrean
+      </Button>
+      <Button variant="subtle" color="red" onClick={() => setCancelling(t)} disabled={busy}>
+        Batalkan antrean ini
+      </Button>
+    </Stack>
+  );
 
-    // 1. Belum ada karyawan
-    if (people.length === 0) {
-      return (
-        <Stack gap="md">
-          <Figure label="Total" value={rupiah(total)} big />
-          {total === 0 && <Text c="dimmed">Pilih menu, lalu scan kartu. Tanpa menu berarti hanya nasi dan sayur.</Text>}
-          <Button onClick={() => startScan("first")}>Scan kartu</Button>
-          {lines.length > 0 && (
-            <Button variant="default" onClick={() => setQuantities({})}>
-              Kosongkan menu
-            </Button>
-          )}
-        </Stack>
-      );
-    }
-
-    // 3. Karyawan sudah dipindai, siap dikirim
-    return (
-      <Stack gap="md">
-        <Stack gap="sm">
-          {people.map((p) => (
-            <PersonLine
-              key={p.employee.id}
-              name={p.employee.name}
-              nik={p.employee.nik}
-              shift={p.employee.shift_name}
-              extra={people.length > 1 ? <Text size="sm">Jatah {rupiah(p.allowance)}</Text> : undefined}
-            />
-          ))}
-        </Stack>
-        <Divider />
-        <Figure label="Total" value={rupiah(total)} />
-        <Figure label={people.length > 1 ? "Jatah gabungan" : "Jatah"} value={rupiah(allowance)} />
-        <Figure label="Kekurangan (bayar tunai)" value={rupiah(calc.shortfall)} big />
-        {calc.forfeited > 0 && total > 0 && <Text size="sm" c="dimmed">Sisa jatah {rupiah(calc.forfeited)} hangus.</Text>}
-        <Divider />
-        <Button loading={submit.isPending} onClick={() => (lines.length === 0 ? setConfirmStaple(true) : submit.mutate())}>
-          Kirim ke tanda tangan
-        </Button>
+  const renderPurchase = () => (
+    <Stack gap="md">
+      <Text fw={700} fz={26} lh={1.2}>
+        Pembelian langsung
+      </Text>
+      <div>
+        <Text fw={600} mb={4}>
+          Pembeli
+        </Text>
         <Group grow>
-          {people.length < 2 && (
-            <Button variant="default" onClick={() => startScan("second")}>
-              Tambah barcode kedua
+          {(["karyawan", "tamu"] as const).map((value) => (
+            <Button key={value} size="lg" variant={buyer === value ? "filled" : "default"} aria-pressed={buyer === value} onClick={() => setBuyer(value)} disabled={busy}>
+              {value === "karyawan" ? "Karyawan" : "Tamu"}
             </Button>
-          )}
-          <Button variant="default" onClick={() => setPeople([])}>
-            Ganti karyawan
-          </Button>
+          ))}
         </Group>
-      </Stack>
-    );
-  };
+      </div>
+      <Divider />
+      <Figure label="Total" value={rupiah(total)} />
+      <Figure label="Bayar tunai" value={rupiah(total)} big />
+      <Divider />
+      <Button size="lg" disabled={total === 0 || buyer === null} loading={purchase.isPending} onClick={() => purchase.mutate()}>
+        Uang diterima, simpan
+      </Button>
+      <Button variant="default" onClick={backToQueue} disabled={busy}>
+        Kembali ke antrean
+      </Button>
+    </Stack>
+  );
+
+  const renderQueue = () => (
+    <Stack gap="md">
+      {scanning ? (
+        <ScanBox title="Scan kartu karyawan" loading={scan.isPending} error={scanError} onScan={(code) => scan.mutate(code)} onCancel={() => setScanning(false)} />
+      ) : (
+        <Button size="lg" onClick={() => setScanning(true)}>
+          Scan kartu
+        </Button>
+      )}
+      <Button
+        variant="default"
+        size="lg"
+        onClick={() => {
+          backToQueue();
+          setDirect(true);
+        }}
+      >
+        Pembelian langsung
+      </Button>
+      <Divider />
+      <Text fw={700}>Antrean ({drafts.length})</Text>
+      {queue.isError && <Alert color="red">{errorMessage(queue.error)}</Alert>}
+      {drafts.length === 0 && <Text c="dimmed">Belum ada karyawan dalam antrean.</Text>}
+      {drafts.map((t) => (
+        <Button key={t.id} variant="default" size="lg" justify="space-between" rightSection={<Text c="dimmed">{time(t.created_at)}</Text>} onClick={() => select(t)}>
+          {names(t)}
+        </Button>
+      ))}
+      {waiting.length > 0 && (
+        <>
+          <Divider />
+          <Text fw={700}>Menunggu tanda tangan ({waiting.length})</Text>
+          {waiting.map((t) => (
+            <Paper key={t.id} withBorder p="sm">
+              <Text fw={600}>{names(t)}</Text>
+              <Text size="sm" c="dimmed">
+                Total {rupiah(t.total)} · tunai {rupiah(t.kekurangan)}
+              </Text>
+              <Group gap="xs" mt="xs">
+                {singleMode ? (
+                  <Button size="sm" onClick={() => setSigningId(t.id)}>
+                    Tanda tangan
+                  </Button>
+                ) : t.tablet_shown ? (
+                  <Text size="sm" fw={600}>
+                    Tampil di tablet
+                  </Text>
+                ) : (
+                  <Button size="sm" disabled={shown !== null} loading={show.isPending && show.variables === t.id} onClick={() => show.mutate(t.id)}>
+                    Tampilkan di tablet
+                  </Button>
+                )}
+                <Button size="sm" variant="subtle" color="red" onClick={() => setCancelling(t)}>
+                  Batalkan
+                </Button>
+              </Group>
+            </Paper>
+          ))}
+        </>
+      )}
+    </Stack>
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100dvh - 56px - 2 * var(--mantine-spacing-lg))", minHeight: 480 }}>
       <Title order={3} mb="sm">
         Kasir
       </Title>
-      {menu.isLoading ? (
+      {menu.isLoading || config.isLoading ? (
         <Center py="xl">
           <Loader />
         </Center>
-      ) : menu.isError ? (
-        <Alert color="red" title="Menu tidak dapat dimuat">
+      ) : menu.isError || (config.isError && !config.data) ? (
+        <Alert color="red" title="Data kasir tidak dapat dimuat">
           <Stack gap="sm" align="flex-start">
-            <Text>{errorMessage(menu.error)}</Text>
-            <Button variant="default" onClick={() => menu.refetch()}>
+            <Text>{errorMessage(menu.error ?? config.error)}</Text>
+            <Button
+              variant="default"
+              onClick={() => {
+                void menu.refetch();
+                void config.refetch();
+              }}
+            >
               Coba lagi
             </Button>
           </Stack>
         </Alert>
-      ) : items.length === 0 && txId === null ? (
-        <Text c="dimmed" py="xl" ta="center">
-          Belum ada menu aktif. Aktifkan menu di halaman Menu.
-        </Text>
       ) : (
         <div style={{ display: "flex", gap: 16, flex: 1, minHeight: 0 }}>
-          <MenuGrid items={items} quantities={quantities} onChange={setQty} disabled={locked} />
+          {/* Menu aktif setelah petugas memilih karyawan atau pembelian langsung */}
+          <MenuGrid items={items} quantities={quantities} onChange={(id, qty) => setQuantities((q) => ({ ...q, [id]: Math.max(0, qty) }))} disabled={(!selected && !direct) || busy} />
           <Paper withBorder p="lg" w={380} style={{ flexShrink: 0, overflowY: "auto" }}>
-            {renderPanel()}
+            {direct ? renderPurchase() : selected ? renderOrder(selected) : renderQueue()}
           </Paper>
         </div>
       )}
-      {singleMode && tx.data && (
-        <SigningDialog tx={tx.data} opened={signingOpen && tx.data.status === "menunggu_ttd"} onClose={() => setSigningOpen(false)} />
+      {singleMode && signing.data && (
+        <SigningDialog tx={signing.data} opened={signing.data.status === "menunggu_ttd"} onClose={() => setSigningId(null)} />
       )}
-      <Modal opened={confirmStaple} onClose={() => setConfirmStaple(false)} title="Tanpa menu tambahan" centered>
-        <Text mb="lg">Belum ada menu dipilih. Karyawan hanya mengambil nasi dan sayur? Jatah hari ini tetap terpakai.</Text>
-        <Group justify="flex-end">
-          <Button variant="default" onClick={() => setConfirmStaple(false)}>
-            Kembali pilih menu
-          </Button>
-          <Button loading={submit.isPending} onClick={() => submit.mutate()}>
-            Ya, hanya nasi dan sayur
-          </Button>
-        </Group>
-      </Modal>
       <ConfirmDialog
-        opened={confirmCancel}
+        opened={cancelling !== null}
         title="Batalkan transaksi"
-        message="Batalkan transaksi ini? Jatah karyawan kembali tersedia dan transaksi tidak masuk laporan."
+        message={`Batalkan transaksi ${cancelling ? names(cancelling) : ""}? Jatah hari ini kembali tersedia.`}
         confirmLabel="Batalkan transaksi"
         loading={cancel.isPending}
-        onConfirm={() => cancel.mutate()}
-        onCancel={() => setConfirmCancel(false)}
+        onConfirm={() => cancelling && cancel.mutate(cancelling.id)}
+        onCancel={() => setCancelling(null)}
       />
     </div>
   );

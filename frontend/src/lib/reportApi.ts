@@ -9,8 +9,9 @@ export interface ReportFilters {
   period: PeriodKind;
   date: string; // YYYY-MM-DD
   shift: string | null;
-  employee: string | null; // hanya laporan detail
-  position: string | null; // hanya laporan detail
+  employee: string | null;
+  position: string | null;
+  source?: string | null;
 }
 
 interface Head {
@@ -21,7 +22,7 @@ interface Head {
 export interface JatahPreview extends Head {
   total_rows: number;
   total_jatah: number;
-  rows: { no: number; date: string; nik: string; name: string; shift: string; jatah: number; signed: boolean }[];
+  rows: { no: number; date: string; nip: string; name: string; shift: string; jatah: number; signed: boolean }[];
 }
 
 export interface DetailPreview extends Head {
@@ -31,11 +32,12 @@ export interface DetailPreview extends Head {
   rows: {
     date: string;
     time: string;
-    participants: { nik: string; name: string; position: string }[];
+    participants: { nip: string; name: string; position: string }[];
     items: { name: string; qty: number; price: number }[];
     total: number;
     jatah: number;
     kekurangan: number;
+    kind_label: string;
     petugas: string;
     status: "draft" | "menunggu_ttd" | "selesai" | "batal";
     status_label: string;
@@ -51,6 +53,9 @@ export interface SummaryPreview extends Head {
   total_jatah: number;
   total_kekurangan: number;
   top_menu: { name: string; qty: number; value: number }[];
+  total_beli_karyawan: number;
+  total_beli_tamu: number;
+  total_setoran: number;
 }
 
 export const PREVIEW_ROWS = 20;
@@ -60,7 +65,7 @@ export function toParams(kind: ReportKind, f: ReportFilters, output: "json" | Ou
     period: f.period,
     date: f.date,
     shift: f.shift || undefined,
-    ...(kind === "detail" ? { employee: f.employee || undefined, position: f.position || undefined } : {}),
+    ...(kind === "detail" ? { employee: f.employee || undefined, position: f.position || undefined, source: f.source || undefined } : {}),
     output,
   };
 }

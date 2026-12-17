@@ -25,7 +25,7 @@ export function BarcodePreviewModal({ employee, onClose }: Props) {
               {employee.name}
             </Text>
             <Text size="sm" mb="md">
-              NIK {employee.nik}
+              NIP {employee.nip}
             </Text>
             {isLoading && (
               <Center py="lg">

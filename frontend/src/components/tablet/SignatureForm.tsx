@@ -51,7 +51,7 @@ export function SignatureForm({ person, queueCount = 0, submitting, error, onSub
             {person.name}
           </Title>
           <Text size="xl" c="dimmed">
-            NIK {person.nik}
+            NIP {person.nip}
           </Text>
           {queueCount > 0 && <Text c="dimmed">{queueCount} karyawan lagi mengantre</Text>}
         </div>

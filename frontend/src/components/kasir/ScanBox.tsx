@@ -49,7 +49,7 @@ export function ScanBox({ title, loading, error, onScan, onCancel }: Props) {
         <TextInput
           ref={ref}
           size="lg"
-          placeholder="Arahkan scanner ke barcode kartu"
+          placeholder="Arahkan scanner ke QR Code kartu"
           value={value}
           onChange={(e) => setValue(e.currentTarget.value)}
           disabled={loading}

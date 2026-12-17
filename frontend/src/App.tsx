@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { RequireAuth, RoleGuard } from "./components/RouteGuards";
 import { AppLayout } from "./layout/AppLayout";
@@ -5,21 +6,17 @@ import { Barcode } from "./pages/Barcode";
 import { Beranda } from "./pages/Beranda";
 import { Jabatan } from "./pages/Jabatan";
 import { Karyawan } from "./pages/Karyawan";
-import { Login } from "./pages/Login";
-import { Pengaturan } from "./pages/Pengaturan";
-import { Menu } from "./pages/Menu";
 import { Kasir } from "./pages/Kasir";
-import { Tablet } from "./pages/Tablet";
-import { ReactElement } from "react";
 import { Laporan } from "./pages/Laporan";
-import { Riwayat } from "./pages/Riwayat";
 import { LogAktivitas } from "./pages/LogAktivitas";
+import { Login } from "./pages/Login";
+import { Menu } from "./pages/Menu";
+import { Pengaturan } from "./pages/Pengaturan";
+import { Riwayat } from "./pages/Riwayat";
+import { Tablet } from "./pages/Tablet";
+import { Akun } from "./pages/Akun";
 
-const adminOnly = (page: ReactElement) => (
-  <RoleGuard roles={["super_admin"]}>
-    {page}
-  </RoleGuard>
-);
+const adminOnly = (page: ReactElement) => <RoleGuard roles={["super_admin"]}>{page}</RoleGuard>;
 
 export default function App() {
   return (
@@ -38,6 +35,7 @@ export default function App() {
             <Route path="barcode" element={adminOnly(<Barcode />)} />
             <Route path="log-aktivitas" element={adminOnly(<LogAktivitas />)} />
             <Route path="pengaturan" element={adminOnly(<Pengaturan />)} />
+            <Route path="/akun" element={<Akun />} />
           </Route>
         </Route>
         <Route

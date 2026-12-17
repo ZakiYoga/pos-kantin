@@ -90,7 +90,7 @@ export function Jabatan() {
   const rows = (data ?? []).filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   return (
-    <Stack gap="lg" maw={720}>
+    <Stack gap="lg">
       <Group justify="space-between">
         <Title order={2}>Jabatan</Title>
         <Button

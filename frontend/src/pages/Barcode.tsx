@@ -130,7 +130,7 @@ export function Barcode() {
         <TextInput
           size="md"
           w={280}
-          placeholder="Cari nama atau NIK"
+          placeholder="Cari nama atau NIP"
           leftSection={<IconSearch size={16} stroke={1.5} />}
           value={searchInput}
           onChange={(e) => setSearchInput(e.currentTarget.value)}
@@ -198,7 +198,7 @@ export function Barcode() {
                   <Table.Th w={40}>
                     <Checkbox aria-label="Pilih semua di halaman ini" checked={pageAllSelected} indeterminate={!pageAllSelected && pageSomeSelected} disabled={selectable.length === 0} onChange={(e) => togglePage(e.currentTarget.checked)} />
                   </Table.Th>
-                  <Table.Th>NIK</Table.Th>
+                  <Table.Th>NIP</Table.Th>
                   <Table.Th>Nama</Table.Th>
                   <Table.Th>Jabatan</Table.Th>
                   <Table.Th>Shift</Table.Th>
@@ -212,7 +212,7 @@ export function Barcode() {
                     <Table.Td>
                       <Checkbox aria-label={`Pilih ${r.name}`} checked={selected.has(r.id)} disabled={!r.has_barcode} onChange={(e) => toggle(r.id, e.currentTarget.checked)} />
                     </Table.Td>
-                    <Table.Td>{r.nik}</Table.Td>
+                    <Table.Td>{r.nip}</Table.Td>
                     <Table.Td fw={500}>{r.name}</Table.Td>
                     <Table.Td>{r.position_name}</Table.Td>
                     <Table.Td>{r.shift_name}</Table.Td>

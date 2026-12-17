@@ -1,36 +1,45 @@
 export interface ScanEmployee {
   id: number;
-  nik: string;
+  nip: string;
   name: string;
   position_name: string;
   shift_name: string;
-}
-
-export interface ScanResult {
-  employee: ScanEmployee;
-  allowance: number;
-}
-
-// Karyawan yang sudah dipindai di kasir (kode disimpan di memori sampai transaksi dikirim)
-export interface ScannedPerson extends ScanResult {
-  code: string;
+  jatah_box: boolean;
+  
 }
 
 export type TransactionStatus = "draft" | "menunggu_ttd" | "selesai" | "batal";
 
 export interface TransactionDetail {
   id: number;
+  kind: "jatah" | "tambahan" | "non_karyawan";
   business_date: string;
   status: TransactionStatus;
   shift_name: string;
   total: number;
   jatah_dipakai: number;
   kekurangan: number;
+  allowance: number; // jatah gabungan semua pemilik kartu
+  tablet_shown: boolean;
   created_at: string;
   petugas_name: string;
   void_reason: string;
-  items: { id: number; name: string; price: number; qty: number; subtotal: number }[];
-  participants: { id: number; employee_id: number; nik: string; name: string; jatah_dipakai: number; signed: boolean }[];
+  items: { id: number; menu: number; name: string; price: number; qty: number; subtotal: number }[];
+  participants: { id: number; employee_id: number; nip: string; name: string; jatah_dipakai: number; signed: boolean }[];
+}
+
+export interface ScanResult {
+  kind: "jatah" | "tambahan";
+  created: boolean;
+  employee: ScanEmployee;
+  transaction: TransactionDetail;
+}
+
+export interface Queue {
+  drafts: TransactionDetail[];
+  waiting: TransactionDetail[];
+  shown: TransactionDetail | null;
+  waiting_people: number;
 }
 
 // Pratinjau di layar; hasil resmi tetap dihitung server (apps/transactions/services.py: calculate)

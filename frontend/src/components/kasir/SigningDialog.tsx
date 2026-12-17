@@ -24,7 +24,7 @@ export function SigningDialog({ tx, opened, onClose }: Props) {
         id: next.id,
         transaction_id: tx.id,
         name: next.name,
-        nik: next.nik,
+        nip: next.nip,
         shared_with: tx.participants.filter((p) => p.id !== next.id).map((p) => p.name),
         items: tx.items,
         total: tx.total,

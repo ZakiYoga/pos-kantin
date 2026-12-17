@@ -44,7 +44,7 @@ export function ImportModal({ opened, onClose }: { opened: boolean; onClose: () 
       {!result ? (
         <Stack gap="md">
           <Text c="dimmed">
-            Kolom: NIK, Nama, Jabatan, Shift, Departemen. NIK yang sudah terdaftar akan diperbarui.
+            Kolom: NIP, Nama, Jabatan, Shift, Departemen. NIP yang sudah terdaftar akan diperbarui.
           </Text>
           <Group>
             <Button variant="default" size="md" onClick={() => template.mutate()} loading={template.isPending}>
@@ -94,7 +94,7 @@ export function ImportModal({ opened, onClose }: { opened: boolean; onClose: () 
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th w={70}>Baris</Table.Th>
-                    <Table.Th w={130}>NIK</Table.Th>
+                    <Table.Th w={130}>NIP</Table.Th>
                     <Table.Th>Alasan</Table.Th>
                   </Table.Tr>
                 </Table.Thead>
@@ -102,7 +102,7 @@ export function ImportModal({ opened, onClose }: { opened: boolean; onClose: () 
                   {result.errors.map((e) => (
                     <Table.Tr key={e.row}>
                       <Table.Td>{e.row}</Table.Td>
-                      <Table.Td>{e.nik || "-"}</Table.Td>
+                      <Table.Td>{e.nip || "-"}</Table.Td>
                       <Table.Td>{e.message}</Table.Td>
                     </Table.Tr>
                   ))}

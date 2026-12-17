@@ -1,4 +1,4 @@
-import { ActionIcon, Center, Group, Paper, SegmentedControl, Stack, Text, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Center, Group, Image, Paper, SegmentedControl, Stack, Text, UnstyledButton } from "@mantine/core";
 import { IconMinus, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { rupiah } from "../../lib/format";
@@ -47,20 +47,21 @@ export function MenuGrid({ items, quantities, onChange, disabled }: Props) {
                       style={{ minHeight: 64, width: "100%", textAlign: "left" }}
                       aria-label={`Tambah ${item.name}`}
                     >
+                      {item.image && <Image src={item.image} alt="" h={110} fit="cover" radius="sm" mb="xs" />}
                       <Text fw={600} size="lg" lh={1.25}>
                         {item.name}
                       </Text>
                       <Text c="dimmed">{rupiah(item.price)}</Text>
                     </UnstyledButton>
                     <Group justify="space-between" wrap="nowrap">
-                      <ActionIcon size={52} variant="default" disabled={disabled || qty === 0} onClick={() => onChange(item.id, qty - 1)} aria-label={`Kurangi ${item.name}`}>
-                        <IconMinus size={22} />
+                      <ActionIcon size={32} variant="default" disabled={disabled || qty === 0} onClick={() => onChange(item.id, qty - 1)} aria-label={`Kurangi ${item.name}`}>
+                        <IconMinus size={16} />
                       </ActionIcon>
                       <Text fw={700} size="xl" w={36} ta="center">
                         {qty}
                       </Text>
-                      <ActionIcon size={52} disabled={disabled || qty >= MAX_QTY} onClick={() => onChange(item.id, qty + 1)} aria-label={`Tambah ${item.name}`}>
-                        <IconPlus size={22} />
+                      <ActionIcon size={32} disabled={disabled || qty >= MAX_QTY} onClick={() => onChange(item.id, qty + 1)} aria-label={`Tambah ${item.name}`}>
+                        <IconPlus size={16} />
                       </ActionIcon>
                     </Group>
                   </Stack>
@@ -70,6 +71,6 @@ export function MenuGrid({ items, quantities, onChange, disabled }: Props) {
           </div>
         )}
       </div>
-    </Stack>
+    </Stack >
   );
 }
