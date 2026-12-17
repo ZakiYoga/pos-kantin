@@ -123,7 +123,7 @@ class StateTests(TabletBase):
         first = self.make(self.ani, items=2)
         second = self.make(self.budi)
         head = self.state()["participant"]
-        self.assertEqual((head["name"], head["transaction_id"], head["total"], head["jatah"], head["kekurangan"]), ("Ani", first["id"], 12000, 8500, 3500))
+        self.assertEqual((head["name"], head["transaction_id"], head["total"], head["allowance_used"], head["kekurangan"]), ("Ani", first["id"], 12000, 8500, 3500))
         self.assertEqual((head["items"][0]["name"], head["shared_with"]), ("Ayam", []))
         self.assertIsNone(Transaction.objects.get(pk=second["id"]).tablet_shown_at)  # masuk daftar tunggu
 

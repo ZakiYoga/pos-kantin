@@ -43,13 +43,13 @@ class Base(APITestCase):
 
 
 class CalculateTests(APITestCase):
-    def test_total_di_bawah_jatah_sisa_hangus(self):
+    def test_total_di_bawah_kuota_sisa_hangus(self):
         self.assertEqual(services.calculate(6000, [8500]), (6000, 0, [6000]))
 
-    def test_total_di_atas_jatah_ada_kekurangan(self):
+    def test_total_di_atas_kuota_ada_kekurangan(self):
         self.assertEqual(services.calculate(12000, [8500]), (8500, 3500, [8500]))
 
-    def test_dua_barcode_jatah_digabung(self):
+    def test_dua_barcode_kuota_digabung(self):
         self.assertEqual(services.calculate(12000, [8500, 8500]), (12000, 0, [8500, 3500]))
         self.assertEqual(services.calculate(20000, [8500, 8500]), (17000, 3000, [8500, 8500]))
 
@@ -58,7 +58,7 @@ class CalculateTests(APITestCase):
 
 
 class ScanTests(Base):
-    def test_scan_menampilkan_karyawan_dan_jatah(self):
+    def test_scan_menampilkan_karyawan_dan_kuota(self):
         res = self.client.post("/api/transactions/scan/", {"code": self.code(self.ani).lower() + " "}, format="json")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data["employee"]["name"], "Ani")
@@ -88,7 +88,7 @@ class ScanTests(Base):
         self.assertEqual(res.status_code, 400)
         self.assertIn("Siang", res.data["detail"])
 
-    def test_jatah_jabatan_dipakai(self):
+    def test_kuota_jabatan_dipakai(self):
         self.staff.allowance_amount = 12000
         self.staff.save()
         res = self.client.post("/api/transactions/scan/", {"code": self.code(self.ani)}, format="json")
@@ -100,17 +100,17 @@ class ScanTests(Base):
 
 
 class CreateTests(Base):
-    def test_total_di_bawah_jatah(self):
+    def test_total_di_bawah_kuota(self):
         res = self.make([(self.ayam, 1)], self.ani)
         self.assertEqual(res.status_code, 201)
         d = res.data
-        self.assertEqual((d["total"], d["jatah_dipakai"], d["kekurangan"], d["status"]), (6000, 6000, 0, "menunggu_ttd"))
+        self.assertEqual((d["total"], d["allowance_used"], d["kekurangan"], d["status"]), (6000, 6000, 0, "menunggu_ttd"))
         self.assertEqual(d["participants"][0]["name"], "Ani")
         self.assertFalse(d["participants"][0]["signed"])
 
-    def test_total_di_atas_jatah(self):
+    def test_total_di_atas_kuota(self):
         res = self.make([(self.ayam, 2)], self.ani)
-        self.assertEqual((res.data["total"], res.data["jatah_dipakai"], res.data["kekurangan"]), (12000, 8500, 3500))
+        self.assertEqual((res.data["total"], res.data["allowance_used"], res.data["kekurangan"]), (12000, 8500, 3500))
 
     def test_keranjang_kosong_ditolak(self):
         res = self.client.post("/api/transactions/", {"items": [], "codes": [self.code(self.ani)]}, format="json")
@@ -129,16 +129,16 @@ class CreateTests(Base):
         self.assertEqual(self.make([(self.tahu, 1)], self.ani).status_code, 201)
         again = self.make([(self.tahu, 1)], self.ani)
         self.assertEqual(again.status_code, 400)
-        self.assertIn("sudah mengambil jatah", again.data["detail"])
+        self.assertIn("sudah mengklaim kuota makan", again.data["detail"])
         self.assertEqual(Transaction.objects.count(), 1)
 
-    def test_dua_barcode_jatah_digabung_dan_tiap_pemilik_tercatat(self):
+    def test_dua_barcode_kuota_digabung_dan_tiap_pemilik_tercatat(self):
         res = self.make([(self.ayam, 2), (self.tahu, 1)], self.ani, self.budi)  # total 13000
-        self.assertEqual((res.data["total"], res.data["jatah_dipakai"], res.data["kekurangan"]), (13000, 13000, 0))
-        self.assertEqual([p["jatah_dipakai"] for p in res.data["participants"]], [8500, 4500])
+        self.assertEqual((res.data["total"], res.data["allowance_used"], res.data["kekurangan"]), (13000, 13000, 0))
+        self.assertEqual([p["allowance_used"] for p in res.data["participants"]], [8500, 4500])
         self.assertEqual(TransactionParticipant.objects.filter(is_active=True).count(), 2)
 
-    def test_dua_barcode_salah_satu_sudah_pakai_jatah_ditolak_semua(self):
+    def test_dua_barcode_salah_satu_sudah_pakai_kuota_ditolak_semua(self):
         self.make([(self.tahu, 1)], self.budi)
         res = self.make([(self.ayam, 1)], self.ani, self.budi)
         self.assertEqual(res.status_code, 400)
@@ -183,10 +183,10 @@ class CreateTests(Base):
         detail = self.client.get(f"/api/transactions/{res.data['id']}/").data
         self.assertEqual((detail["total"], detail["items"][0]["price"], detail["items"][0]["name"]), (6000, 6000, "Ayam"))
 
-    def test_jatah_dibaca_dari_setting(self):
+    def test_kuota_dibaca_dari_setting(self):
         update_setting("DAILY_ALLOWANCE", 8000, self.admin)
         res = self.make([(self.ayam, 2)], self.ani)
-        self.assertEqual((res.data["jatah_dipakai"], res.data["kekurangan"]), (8000, 4000))
+        self.assertEqual((res.data["allowance_used"], res.data["kekurangan"]), (8000, 4000))
 
     def test_tanggal_bisnis_memakai_zona_waktu_jakarta(self):
         # 18:00 UTC = 01:00 WIB hari berikutnya
@@ -216,7 +216,7 @@ class CancelAndVoidTests(Base):
         super().setUp()
         self.tx_id = self.make([(self.ayam, 2)], self.ani).data["id"]
 
-    def test_petugas_membatalkan_sebelum_tanda_tangan_jatah_kembali(self):
+    def test_petugas_membatalkan_sebelum_tanda_tangan_kuota_kembali(self):
         res = self.client.post(f"/api/transactions/{self.tx_id}/cancel/")
         self.assertEqual((res.status_code, res.data["status"]), (200, "batal"))
         self.assertTrue(AuditLog.objects.filter(action="transaction.cancel").exists())
@@ -240,7 +240,7 @@ class CancelAndVoidTests(Base):
         for body in ({}, {"reason": "  "}):
             self.assertEqual(self.client.post(f"/api/transactions/{self.tx_id}/void/", body, format="json").status_code, 400)
 
-    def test_void_transaksi_selesai_jatah_kembali_dan_audit(self):
+    def test_void_transaksi_selesai_kuota_kembali_dan_audit(self):
         Transaction.objects.update(status="selesai")
         self.client.force_authenticate(self.admin)
         res = self.client.post(f"/api/transactions/{self.tx_id}/void/", {"reason": "Salah menu"}, format="json")
@@ -307,7 +307,7 @@ class ExpiryTests(Base):
         self.assertEqual(services.expire_stale(), 0)
         self.assertEqual(Transaction.objects.get(pk=self.tx_id).status, "menunggu_ttd")
 
-    def test_lewat_batas_dibatalkan_jatah_kembali_dan_audit(self):
+    def test_lewat_batas_dibatalkan_kuota_kembali_dan_audit(self):
         self.age(services.PENDING_TIMEOUT_MINUTES + 1)
         detail = self.client.get(f"/api/transactions/{self.tx_id}/")  # polling kasir memicu kedaluwarsa
         self.assertEqual(detail.data["status"], "batal")

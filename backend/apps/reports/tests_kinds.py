@@ -16,30 +16,30 @@ class KindsReportBase(ReportBase):
     def setUp(self):
         super().setUp()
         today = timezone.localdate()  # tambahan hanya untuk transaksi jatah hari ini; tanggal dipindah setelahnya
-        self.jatah = self.tx(self.ani, items=((self.ayam, 2),), day=today)  # 12000: jatah 8500, kekurangan 3500
-        self.tambahan = tx_services.create_tambahan(self.petugas, self.jatah.pk, [(self.tahu.pk, 2)])  # 2000 tunai
+        self.allowance = self.tx(self.ani, items=((self.ayam, 2),), day=today)  # 12000: jatah 8500, kekurangan 3500
+        self.tambahan = tx_services.create_tambahan(self.petugas, self.allowance.pk, [(self.tahu.pk, 2)])  # 2000 tunai
         self.nk_done = tx_services.create_non_karyawan(self.petugas, [(self.ayam.pk, 1)])  # 6000
         self.nk_void = tx_services.create_non_karyawan(self.petugas, [(self.tahu.pk, 3)])  # 3000
         tx_services.void_transaction(self.nk_void.pk, "Salah", self.admin)
-        ids = [self.jatah.pk, self.tambahan.pk, self.nk_done.pk, self.nk_void.pk]
+        ids = [self.allowance.pk, self.tambahan.pk, self.nk_done.pk, self.nk_void.pk]
         Transaction.objects.filter(pk__in=ids).update(business_date=FRI)
         TransactionParticipant.objects.filter(transaction_id__in=ids).update(business_date=FRI)
 
 
 class KindsDataTests(KindsReportBase):
-    def test_laporan_a_hanya_transaksi_jatah(self):
-        data = self.get("jatah", date=FRI).data
-        self.assertEqual((data["total_rows"], data["total_jatah"]), (1, 8500))
+    def test_laporan_a_hanya_transaksi_kuota(self):
+        data = self.get("allowance", date=FRI).data
+        self.assertEqual((data["total_rows"], data["total_allowance_used"]), (1, 8500))
         self.assertEqual([r["name"] for r in data["rows"]], ["Ani"])
 
     def test_laporan_b_memuat_tambahan_dan_pembelian_langsung(self):
         data = self.get("detail", date=FRI).data
         self.assertEqual(data["total_rows"], 4)
         self.assertEqual([r["status"] for r in data["rows"]], ["selesai", "selesai", "selesai", "batal"])
-        self.assertEqual([r["kind_label"] for r in data["rows"]], ["Jatah", "Tambahan", "Pembelian tamu", "Pembelian tamu"])
-        self.assertEqual(data["totals"], {"total": 20000, "jatah": 8500, "kekurangan": 11500, "n": 3})
+        self.assertEqual([r["kind_label"] for r in data["rows"]], ["Kuota", "Tambahan", "Pembelian tamu", "Pembelian tamu"])
+        self.assertEqual(data["totals"], {"total": 20000, "allowance_used": 8500, "kekurangan": 11500, "n": 3})
 
-    def test_laporan_c_memisahkan_kekurangan_jatah_dan_tambahan(self):
+    def test_laporan_c_memisahkan_kekurangan_kuota_dan_tambahan(self):
         data = self.get("ringkasan", date=FRI).data
         self.assertEqual((data["total_kekurangan"], data["total_tambahan"], data["total_setoran"]), (3500, 2000, 11500))
         self.assertEqual((data["took"], data["transactions"], data["tambahan_transactions"]), (1, 1, 1))
@@ -58,7 +58,7 @@ class KindsExportTests(KindsReportBase):
         return load_workbook(BytesIO(res.content))
 
     def test_sheet_non_karyawan_ada_di_ketiga_file_excel(self):
-        for name in ("jatah", "detail", "ringkasan"):
+        for name in ("allowance", "detail", "ringkasan"):
             wb = self.sheet(name)
             self.assertIn("Pembelian Langsung", wb.sheetnames, name)
             ws = wb["Pembelian Langsung"]
@@ -69,24 +69,24 @@ class KindsExportTests(KindsReportBase):
             self.assertIsNone(ws.cell(row=9, column=1).value)
 
     def test_sheet_non_karyawan_tidak_terpengaruh_filter_shift(self):
-        ws = self.sheet("jatah", shift=self.pagi.pk)["Pembelian Langsung"]
+        ws = self.sheet("allowance", shift=self.pagi.pk)["Pembelian Langsung"]
         self.assertIn(ws.cell(row=8, column=7).value, ("Selesai", "Batal"))
 
     def test_excel_detail_kolom_jenis(self):
         ws = self.sheet("detail")["Detail"]
         self.assertEqual(ws.cell(row=6, column=14).value, "Jenis")
-        self.assertEqual([ws.cell(row=r, column=14).value for r in (7, 8)], ["Jatah", "Tambahan"])
+        self.assertEqual([ws.cell(row=r, column=14).value for r in (7, 8)], ["Kuota", "Tambahan"])
 
     def test_excel_ringkasan_memuat_setoran(self):
         ws = self.sheet("ringkasan")["Ringkasan"]
         labels = {ws.cell(row=r, column=1).value: ws.cell(row=r, column=2).value for r in range(7, 18)}
-        self.assertEqual(labels["Kekurangan transaksi jatah"], 3500)
+        self.assertEqual(labels["Kekurangan transaksi kuota makan"], 3500)
         self.assertEqual(labels["Pendapatan tambahan"], 2000)
         self.assertEqual(labels["Total uang tunai yang harus disetor"], 11500)
 
     def test_pdf_tidak_menerima_data_non_karyawan(self):
         seen = {}
-        for name, func in (("jatah", "jatah_pdf"), ("detail", "detail_pdf"), ("ringkasan", "summary_pdf")):
+        for name, func in (("allowance", "allowance_pdf"), ("detail", "detail_pdf"), ("ringkasan", "summary_pdf")):
             original = getattr(pdf, func)
 
             def spy(report, user, _o=original, _n=name):

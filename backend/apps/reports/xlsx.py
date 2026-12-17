@@ -64,10 +64,10 @@ def _save(wb):
     return buffer.getvalue()
 
 
-def jatah_xlsx(report):
+def allowance_xlsx(report):
     wb = Workbook()
-    ws = _sheet(wb, "Jatah Makan", report, "Laporan Jatah Makan Karyawan")
-    _header_row(ws, 6, ["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"], [6, 13, 16, 34, 10, 16, 26])
+    ws = _sheet(wb, "Kuota Makan", report, "Laporan Kuota Makan Karyawan")
+    _header_row(ws, 6, ["No", "Tanggal", "NIP", "Nama", "Shift", "Kuota terpakai", "Tanda tangan"], [6, 13, 16, 34, 10, 16, 26])
     images = 0
     row = 7
     for r in report["rows"]:
@@ -76,7 +76,7 @@ def jatah_xlsx(report):
         ws.cell(row=row, column=3, value=r["nip"])
         ws.cell(row=row, column=4, value=r["name"])
         ws.cell(row=row, column=5, value=r["shift"])
-        ws.cell(row=row, column=6, value=r["jatah"]).number_format = RUPIAH
+        ws.cell(row=row, column=6, value=r["allowance_used"]).number_format = RUPIAH
         thumb = signature_thumb(r["signature_path"], max_size=(150, 46)) if images < MAX_EXCEL_IMAGES else None
         if thumb:
             png, w, h = thumb
@@ -91,7 +91,7 @@ def jatah_xlsx(report):
             ws.cell(row=row, column=col).alignment = Alignment(horizontal="center" if col != 6 else "right", vertical="center")
         row += 1
     ws.cell(row=row, column=5, value="Total").font = Font(bold=True)
-    total = ws.cell(row=row, column=6, value=report["total_jatah"])
+    total = ws.cell(row=row, column=6, value=report["total_allowance_used"])
     total.font, total.number_format = Font(bold=True), RUPIAH
     ws.cell(row=row, column=7, value=f"{len(report['rows'])} baris").font = Font(bold=True)
     _non_karyawan_sheet(wb, report)
@@ -105,7 +105,7 @@ def detail_xlsx(report):
         ws["A5"] = f"Jenis: {report['source_label']}"
     _header_row(
         ws, 6,
-        ["Tanggal", "Jam", "NIP", "Karyawan", "Jabatan", "Shift", "Menu", "Total", "Jatah terpakai", "Kekurangan", "Petugas", "Status", "Keterangan", "Jenis"],
+        ["Tanggal", "Jam", "NIP", "Karyawan", "Jabatan", "Shift", "Menu", "Total", "Kuota terpakai", "Kekurangan", "Petugas", "Status", "Keterangan", "Jenis"],
         [12, 7, 16, 28, 20, 9, 46, 13, 14, 13, 18, 20, 30, 11],
     )
     row = 7
@@ -116,7 +116,7 @@ def detail_xlsx(report):
             "\n".join(p["nip"] for p in r["participants"]),
             "\n".join(p["name"] for p in r["participants"]),
             "\n".join(p["position"] for p in r["participants"]),
-            r["shift"], menu, r["total"], r["jatah"], r["kekurangan"], r["petugas"], r["status_label"], r["void_reason"], r["kind_label"],
+            r["shift"], menu, r["total"], r["allowance_used"], r["kekurangan"], r["petugas"], r["status_label"], r["void_reason"], r["kind_label"],
         ]
         for col, value in enumerate(values, start=1):
             cell = ws.cell(row=row, column=col, value=value)
@@ -129,7 +129,7 @@ def detail_xlsx(report):
         row += 1
     t = report["totals"]
     ws.cell(row=row, column=7, value="Total (transaksi selesai)").font = Font(bold=True)
-    for col, key in ((8, "total"), (9, "jatah"), (10, "kekurangan")):
+    for col, key in ((8, "total"), (9, "allowance_used"), (10, "kekurangan")):
         cell = ws.cell(row=row, column=col, value=t[key])
         cell.font, cell.number_format = Font(bold=True), RUPIAH
     ws.cell(row=row + 2, column=1, value="Jumlah transaksi: " + ", ".join(f"{k} {v}" for k, v in report["status_counts"].items()) + ". Transaksi batal tidak dihitung dalam total.")
@@ -139,17 +139,17 @@ def detail_xlsx(report):
 
 def summary_xlsx(report):
     wb = Workbook()
-    ws = _sheet(wb, "Ringkasan", report, "Laporan Ringkasan Jatah Makan")
+    ws = _sheet(wb, "Ringkasan", report, "Laporan Ringkasan Kuota Makan")
     unit = "karyawan-hari" if report["days"] > 1 else "karyawan"
     _header_row(ws, 6, ["Keterangan", "Nilai"], [48, 20])
     figures = [
         ("Hari operasional (ada transaksi selesai)", report["days"], None),
         ("Jumlah transaksi selesai", report["transactions"], None),
         ("Karyawan aktif dalam cakupan", report["employees_in_scope"], None),
-        (f"Mengambil jatah ({unit})", report["took"], None),
-        (f"Tidak mengambil, jatah hangus ({unit})", report["not_took"], None),
-        ("Total jatah terpakai", report["total_jatah"], RUPIAH),
-        ("Kekurangan transaksi jatah", report["total_kekurangan"], RUPIAH),
+        (f"Mengklaim kuota ({unit})", report["took"], None),
+        (f"Tidak mengklaim, kuota hangus ({unit})", report["not_took"], None),
+        ("Total kuota terpakai", report["total_allowance_used"], RUPIAH),
+        ("Kekurangan transaksi kuota makan", report["total_kekurangan"], RUPIAH),
         ("Pendapatan tambahan", report["total_tambahan"], RUPIAH),
         ("Pembelian langsung karyawan", report["total_beli_karyawan"], RUPIAH),
         ("Pembelian langsung tamu", report["total_beli_tamu"], RUPIAH),

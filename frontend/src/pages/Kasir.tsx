@@ -109,14 +109,14 @@ export function Kasir() {
       setScanError(null);
       if (kind === "tambahan") {
         playSound("error");
-        setScanError(`Jatah makan ${employee.name} hari ini sudah diklaim.`);
+        setScanError(`Kuota makan ${employee.name} hari ini sudah diklaim.`);
       } else if (created) {
         playSound("success");
         if (singleMode && transaction.status === "menunggu_ttd") {
           queryClient.setQueryData(["transaction", transaction.id], transaction);
           setSigningId(transaction.id);
         }
-        const message = !employee.jatah_box
+        const message = !employee.is_box_shift
           ? `${employee.name} masuk antrean.`
           : transaction.status === "selesai"
             ? `Box makan ${employee.name} tercatat.`
@@ -218,11 +218,11 @@ export function Kasir() {
       </div>
       <Divider />
       <Figure label="Total" value={rupiah(total)} />
-      <Figure label="Jatah" value={rupiah(allowance)} />
+      <Figure label="Kuota" value={rupiah(allowance)} />
       <Figure label="Bayar tunai" value={rupiah(calc.shortfall)} big />
       {calc.forfeited > 0 && total > 0 && (
         <Text size="sm" c="dimmed">
-          Sisa jatah {rupiah(calc.forfeited)} hangus.
+          Sisa kuota {rupiah(calc.forfeited)} hangus.
         </Text>
       )}
       <Divider />
@@ -381,7 +381,7 @@ export function Kasir() {
       <ConfirmDialog
         opened={cancelling !== null}
         title="Batalkan transaksi"
-        message={`Batalkan transaksi ${cancelling ? names(cancelling) : ""}? Jatah hari ini kembali tersedia.`}
+        message={`Batalkan transaksi ${cancelling ? names(cancelling) : ""}? Kuota makan hari ini kembali tersedia.`}
         confirmLabel="Batalkan transaksi"
         loading={cancel.isPending}
         onConfirm={() => cancelling && cancel.mutate(cancelling.id)}

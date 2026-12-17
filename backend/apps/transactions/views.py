@@ -96,7 +96,7 @@ class ScanView(APIView):
                     "name": employee.name,
                     "position_name": employee.position.name,
                     "shift_name": employee.shift.name,
-                    "jatah_box": employee.shift_id in box_shift_ids(),
+                    "is_box_shift": employee.shift_id in box_shift_ids(),
                 },
                 "transaction": _out(tx.pk),
             }

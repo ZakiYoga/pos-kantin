@@ -85,15 +85,15 @@ class FlowBase(TabletBase):
 class KindResolutionTests(FlowBase):
     def test_belum_ada_membuat_draft_di_kasir(self):
         res = self.kasir_scan(self.ani)
-        self.assertEqual((res.status_code, res.data["kind"], res.data["created"]), (200, "jatah", True))
+        self.assertEqual((res.status_code, res.data["kind"], res.data["created"]), (200, "allowance", True))
         tx = Transaction.objects.get()
-        self.assertEqual((tx.kind, tx.status, tx.petugas), ("jatah", "draft", self.petugas))
+        self.assertEqual((tx.kind, tx.status, tx.petugas), ("allowance", "draft", self.petugas))
         self.assertEqual(tx.participants.get().employee, self.ani)
 
     def test_draft_atau_menunggu_ttd_dipakai_ulang_sebagai_revisi(self):
         first = self.kasir_scan(self.ani).data["transaction"]["id"]
         again = self.kasir_scan(self.ani)
-        self.assertEqual((again.data["kind"], again.data["created"], again.data["transaction"]["id"]), ("jatah", False, first))
+        self.assertEqual((again.data["kind"], again.data["created"], again.data["transaction"]["id"]), ("allowance", False, first))
         self.api_items(first, (self.paket, 1))
         self.api_send(first)
         again = self.kasir_scan(self.ani)
@@ -113,13 +113,13 @@ class KindResolutionTests(FlowBase):
         res = self.kasir_scan(self.ani)
         self.assertEqual((res.data["created"], res.data["transaction"]["id"] != first), (True, True))
 
-    def test_scan_ganda_berturut_hanya_satu_transaksi_jatah(self):
+    def test_scan_ganda_berturut_hanya_satu_transaksi_kuota(self):
         for _ in range(3):
             self.kasir_scan(self.ani)
             self.tablet_scan(self.ani)
-        self.assertEqual(Transaction.objects.filter(kind="jatah").count(), 1)
+        self.assertEqual(Transaction.objects.filter(kind="allowance").count(), 1)
 
-    def test_constraint_database_hanya_untuk_jatah(self):
+    def test_constraint_database_hanya_untuk_kuota(self):
         tx_id = self.kasir_scan(self.ani).data["transaction"]["id"]
         tx = Transaction.objects.get(pk=tx_id)
         with self.assertRaises(IntegrityError), db_tx.atomic():
@@ -140,11 +140,11 @@ class TabletScanTests(FlowBase):
         self.assertEqual((res.status_code, res.data["detail"]), (400, "Anda sudah dalam antrean."))
         self.assertEqual(Transaction.objects.count(), 1)
 
-    def test_jatah_selesai_tidak_membuat_tambahan(self):
+    def test_kuota_selesai_tidak_membuat_tambahan(self):
         self.completed(self.ani, (self.paket, 1))
         res = self.tablet_scan(self.ani)
         self.assertEqual(res.status_code, 400)
-        self.assertEqual(res.data["detail"], "Jatah hari ini sudah terpakai. Untuk tambahan, silakan ke petugas.")
+        self.assertEqual(res.data["detail"], "Kuota makan hari ini sudah diklaim. Untuk tambahan, silakan ke petugas.")
         self.assertEqual(Transaction.objects.count(), 1)
 
     def test_pesan_galat_tidak_membocorkan_nama_atau_keberadaan_kode(self):
@@ -173,15 +173,15 @@ class TabletScanTests(FlowBase):
 
 
 class ReviseAndSendTests(FlowBase):
-    def test_hitung_total_jatah_kekurangan_dan_harga_paket_berdiri_sendiri(self):
+    def test_hitung_total_kuota_kekurangan_dan_harga_paket_berdiri_sendiri(self):
         tx_id = self.draft_for(self.ani)
         d = self.api_items(tx_id, (self.paket, 1), (self.ayam, 1)).data  # 8500 + 6000
-        self.assertEqual((d["total"], d["jatah_dipakai"], d["kekurangan"], d["allowance"]), (14500, 8500, 6000, 8500))
-        self.assertEqual(self.api_items(tx_id, (self.tahu, 3)).data["jatah_dipakai"], 3000)  # total di bawah jatah: sisa hangus
+        self.assertEqual((d["total"], d["allowance_used"], d["kekurangan"], d["allowance"]), (14500, 8500, 6000, 8500))
+        self.assertEqual(self.api_items(tx_id, (self.tahu, 3)).data["allowance_used"], 3000)  # total di bawah jatah: sisa hangus
         self.paket.price = 10000  # harga paket berdiri sendiri dari jatah
         self.paket.save()
         d = self.api_items(tx_id, (self.paket, 1)).data
-        self.assertEqual((d["total"], d["jatah_dipakai"], d["kekurangan"], d["allowance"]), (10000, 8500, 1500, 8500))
+        self.assertEqual((d["total"], d["allowance_used"], d["kekurangan"], d["allowance"]), (10000, 8500, 1500, 8500))
 
     def test_petugas_pertama_yang_mengubah_memegang_transaksi(self):
         tx_id = self.draft_for(self.ani)
@@ -273,7 +273,7 @@ class QueueMergeCancelExpireTests(FlowBase):
         res = self.client.post("/api/transactions/merge/", {"ids": [a, b]}, format="json")
         self.assertEqual(res.status_code, 200)
         d = res.data
-        self.assertEqual((d["total"], d["jatah_dipakai"], d["kekurangan"], d["allowance"]), (14500, 14500, 0, 17000))
+        self.assertEqual((d["total"], d["allowance_used"], d["kekurangan"], d["allowance"]), (14500, 14500, 0, 17000))
         self.assertEqual([p["name"] for p in d["participants"]], ["Ani", "Budi"])
         second = Transaction.objects.get(pk=b)
         self.assertEqual((second.status, second.void_reason), ("batal", "Digabung dengan transaksi lain"))
@@ -305,7 +305,7 @@ class QueueMergeCancelExpireTests(FlowBase):
         self.as_(self.admin)
         self.assertEqual(self.client.post(f"/api/transactions/{tx_id}/cancel/").status_code, 200)
 
-    def test_draft_dan_daftar_tunggu_kedaluwarsa_mengembalikan_jatah(self):
+    def test_draft_dan_daftar_tunggu_kedaluwarsa_mengembalikan_kuota(self):
         self.draft_for(self.ani, (self.paket, 1))
         b = self.draft_for(self.budi, (self.paket, 1))
         self.api_send(b, show=False)  # menunggu_ttd di daftar tunggu
@@ -346,13 +346,13 @@ class TambahanTests(FlowBase):
         self.as_(user or self.petugas)
         return self.client.post("/api/transactions/tambahan/", {"related": related, "items": [{"menu": m.pk, "qty": q} for m, q in pairs]}, format="json")
 
-    def test_tambahan_jatah_nol_tunai_penuh_langsung_selesai_dan_berkali_kali(self):
+    def test_tambahan_kuota_nol_tunai_penuh_langsung_selesai_dan_berkali_kali(self):
         done = self.completed(self.ani, (self.paket, 1))
         for _ in range(2):
             res = self.create(done.pk, (self.tahu, 2), (self.ayam, 1))
             self.assertEqual(res.status_code, 201)
             d = res.data
-            self.assertEqual((d["kind"], d["status"], d["total"], d["jatah_dipakai"], d["kekurangan"], d["allowance"]), ("tambahan", "selesai", 8000, 0, 8000, 0))
+            self.assertEqual((d["kind"], d["status"], d["total"], d["allowance_used"], d["kekurangan"], d["allowance"]), ("tambahan", "selesai", 8000, 0, 8000, 0))
             self.assertEqual(d["related_transaction"], done.pk)
             self.assertFalse(any(p["signed"] for p in d["participants"]))
         part = TransactionParticipant.objects.filter(transaction__kind="tambahan")
@@ -366,9 +366,9 @@ class TambahanTests(FlowBase):
         done = self.finish(merged)
         d = self.create(done.pk, (self.tahu, 1)).data
         self.assertEqual(sorted(p["name"] for p in d["participants"]), ["Ani", "Budi"])
-        self.assertEqual({p["jatah_dipakai"] for p in d["participants"]}, {0})
+        self.assertEqual({p["allowance_used"] for p in d["participants"]}, {0})
 
-    def test_hanya_untuk_transaksi_jatah_selesai_hari_ini(self):
+    def test_hanya_untuk_transaksi_kuota_selesai_hari_ini(self):
         draft = self.draft_for(self.ani, (self.paket, 1))
         self.assertEqual(self.create(draft, (self.tahu, 1)).status_code, 400)
         done = self.completed(self.budi, (self.paket, 1))
@@ -380,7 +380,7 @@ class TambahanTests(FlowBase):
         done = self.completed(self.ani, (self.paket, 1))
         self.assertEqual(self.create(done.pk, (self.tahu, 1), user=self.tablet).status_code, 403)
 
-    def test_void_tambahan_tidak_mengubah_jatah_dan_sebaliknya(self):
+    def test_void_tambahan_tidak_mengubah_kuota_dan_sebaliknya(self):
         done = self.completed(self.ani, (self.paket, 1))
         extra = self.create(done.pk, (self.tahu, 1)).data["id"]
         self.as_(self.admin)
@@ -391,9 +391,9 @@ class TambahanTests(FlowBase):
         self.as_(self.admin)
         self.client.post(f"/api/transactions/{done.pk}/void/", {"reason": "Salah"}, format="json")
         self.assertEqual(Transaction.objects.get(pk=extra2).status, "selesai")  # tambahan tidak ikut batal
-        self.assertEqual(self.kasir_scan(self.ani).data["kind"], "jatah")  # jatah tersedia lagi
+        self.assertEqual(self.kasir_scan(self.ani).data["kind"], "allowance")  # jatah tersedia lagi
         voids = AuditLog.objects.filter(action="transaction.void")
-        self.assertEqual({v.detail["kind"] for v in voids}, {"tambahan", "jatah"})
+        self.assertEqual({v.detail["kind"] for v in voids}, {"tambahan", "allowance"})
 
 
 class NonKaryawanTests(FlowBase):
@@ -406,7 +406,7 @@ class NonKaryawanTests(FlowBase):
             res = self.create((self.paket, 1), (self.ayam, 1))
             self.assertEqual(res.status_code, 201)
             d = res.data
-            self.assertEqual((d["kind"], d["status"], d["total"], d["jatah_dipakai"], d["kekurangan"], d["allowance"]), ("non_karyawan", "selesai", 14500, 0, 14500, 0))
+            self.assertEqual((d["kind"], d["status"], d["total"], d["allowance_used"], d["kekurangan"], d["allowance"]), ("non_karyawan", "selesai", 14500, 0, 14500, 0))
             self.assertEqual((d["participants"], d["shift_name"], d["related_transaction"]), ([], None, None))
         self.assertEqual(Transaction.objects.filter(kind="non_karyawan").count(), 3)
         self.assertFalse(TransactionParticipant.objects.exists())
@@ -415,7 +415,7 @@ class NonKaryawanTests(FlowBase):
         self.assertEqual(self.create((self.paket, 1)).data["items"][0]["price"], 8500)
         self.assertEqual(self.create().status_code, 400)
 
-    def test_tidak_muncul_di_antrean_dan_tidak_menahan_jatah_siapa_pun(self):
+    def test_tidak_muncul_di_antrean_dan_tidak_menahan_kuota_siapa_pun(self):
         self.create((self.paket, 1))
         self.as_(self.petugas)
         q = self.client.get("/api/transactions/queue/").data
@@ -439,7 +439,7 @@ class NonKaryawanTests(FlowBase):
 
 
 class DashboardKindsTests(FlowBase):
-    def test_tunai_menghitung_jatah_dan_tambahan_bukan_non_karyawan(self):
+    def test_tunai_menghitung_kuota_dan_tambahan_bukan_non_karyawan(self):
         done = self.completed(self.ani, (self.paket, 1), (self.ayam, 1))  # kekurangan 6000
         self.as_(self.petugas)
         self.client.post("/api/transactions/tambahan/", {"related": done.pk, "items": [{"menu": self.tahu.pk, "qty": 2}]}, format="json")  # 2000
@@ -466,10 +466,10 @@ class ScanThrottleTests(FlowBase):
         with self.at(0):
             results = [self.tablet_scan(self.ani) for _ in range(11)]
         self.assertTrue(all(r.status_code == 400 for r in results))
-        self.assertEqual(results[9].data["detail"], "Jatah hari ini sudah terpakai. Untuk tambahan, silakan ke petugas.")
+        self.assertEqual(results[9].data["detail"], "Kuota makan hari ini sudah diklaim. Untuk tambahan, silakan ke petugas.")
         self.assertEqual(results[10].data["detail"], "Scan terlalu cepat. Tunggu sebentar lalu coba lagi.")
         with self.at(61):
-            self.assertEqual(self.tablet_scan(self.ani).data["detail"], "Jatah hari ini sudah terpakai. Untuk tambahan, silakan ke petugas.")
+            self.assertEqual(self.tablet_scan(self.ani).data["detail"], "Kuota makan hari ini sudah diklaim. Untuk tambahan, silakan ke petugas.")
 
     def test_kunci_30_detik_setelah_5_kode_tidak_valid_berturut(self):
         with self.at(0):
@@ -498,7 +498,7 @@ class RoleBoundaryTests(FlowBase):
     def test_tablet_hanya_tiga_endpoint(self):
         self.as_(self.tablet)
         gets = ["/api/transactions/queue/", "/api/transactions/history/", "/api/transactions/config/", "/api/menu/", "/api/settings/",
-                "/api/dashboard/today/", "/api/reports/jatah/", "/api/barcodes/", "/api/employees/", "/api/audit/"]
+                "/api/dashboard/today/", "/api/reports/allowance/", "/api/barcodes/", "/api/employees/", "/api/audit/"]
         for url in gets:
             self.assertEqual(self.client.get(url).status_code, 403, url)
         posts = ["/api/transactions/scan/", "/api/transactions/merge/", "/api/transactions/tambahan/", "/api/transactions/non-karyawan/",
@@ -515,7 +515,7 @@ class RoleBoundaryTests(FlowBase):
 
 
 class SeedMenuPaketTests(FlowBase):
-    def test_seed_membuat_paket_dengan_harga_awal_sama_jatah_lalu_berdiri_sendiri(self):
+    def test_seed_membuat_paket_dengan_harga_awal_sama_kuota_lalu_berdiri_sendiri(self):
         MenuItem.objects.all().delete()
         call_command("seed_menu", verbosity=0)
         prasmanan, box = MenuItem.objects.get(name="Prasmanan"), MenuItem.objects.get(name="Box Nasi")

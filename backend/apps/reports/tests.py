@@ -83,21 +83,21 @@ class PeriodTests(ReportBase):
     def test_periode_tidak_valid(self):
         with self.assertRaises(ReportError):
             resolve_period("tahunan", date(2026, 1, 1))
-        self.assertEqual(self.get("jatah", period="tahunan").status_code, 400)
-        self.assertEqual(self.get("jatah", date="27-11-2026").status_code, 400)
-        self.assertEqual(self.get("jatah", output="csv").status_code, 400)
-        self.assertEqual(self.get("jatah", shift="abc").status_code, 400)
-        self.assertEqual(self.get("jatah", shift="999").status_code, 400)
+        self.assertEqual(self.get("allowance", period="tahunan").status_code, 400)
+        self.assertEqual(self.get("allowance", date="27-11-2026").status_code, 400)
+        self.assertEqual(self.get("allowance", output="csv").status_code, 400)
+        self.assertEqual(self.get("allowance", shift="abc").status_code, 400)
+        self.assertEqual(self.get("allowance", shift="999").status_code, 400)
 
 
-class JatahReportTests(ReportBase):
+class AllowanceReportTests(ReportBase):
     def test_hanya_transaksi_selesai_dan_total(self):
         self.tx(self.ani, items=((self.ayam, 1),))  # 6000
         self.tx(self.budi, items=((self.ayam, 2),))  # 12000, jatah 8500
         pending = self.tx(self.citra, sign=False)  # menunggu_ttd: belum masuk
-        res = self.get("jatah", date=FRI)
+        res = self.get("allowance", date=FRI)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual((res.data["total_rows"], res.data["total_jatah"]), (2, 14500))
+        self.assertEqual((res.data["total_rows"], res.data["total_allowance_used"]), (2, 14500))
         self.assertEqual([r["name"] for r in res.data["rows"]], ["Ani", "Budi"])
         self.assertTrue(all(r["signed"] for r in res.data["rows"]))
         self.assertEqual(pending.status, "menunggu_ttd")
@@ -105,20 +105,20 @@ class JatahReportTests(ReportBase):
     def test_transaksi_batal_tidak_masuk(self):
         t = self.tx(self.ani, sign=False)
         tx_services.cancel_transaction(t.pk, self.petugas)
-        self.assertEqual(self.get("jatah", date=FRI).data["total_rows"], 0)
+        self.assertEqual(self.get("allowance", date=FRI).data["total_rows"], 0)
 
-    def test_dua_barcode_dua_baris_dengan_jatah_masing_masing(self):
+    def test_dua_barcode_dua_baris_dengan_kuota_masing_masing(self):
         self.tx(self.ani, self.budi, items=((self.ayam, 2), (self.tahu, 1)))  # total 13000 -> 8500 + 4500
-        rows = self.get("jatah", date=FRI).data["rows"]
-        self.assertEqual([(r["name"], r["jatah"]) for r in rows], [("Ani", 8500), ("Budi", 4500)])
+        rows = self.get("allowance", date=FRI).data["rows"]
+        self.assertEqual([(r["name"], r["allowance_used"]) for r in rows], [("Ani", 8500), ("Budi", 4500)])
 
     def test_periode_mingguan_dan_bulanan_dan_filter_shift(self):
         self.tx(self.ani, day="2026-11-23")
         self.tx(self.budi, day="2026-11-29")
         self.tx(self.citra, day="2026-11-30")
-        self.assertEqual(self.get("jatah", period="weekly", date=FRI).data["total_rows"], 2)
-        self.assertEqual(self.get("jatah", period="monthly", date=FRI).data["total_rows"], 3)
-        res = self.get("jatah", period="monthly", date=FRI, shift=self.siang.pk)
+        self.assertEqual(self.get("allowance", period="weekly", date=FRI).data["total_rows"], 2)
+        self.assertEqual(self.get("allowance", period="monthly", date=FRI).data["total_rows"], 3)
+        res = self.get("allowance", period="monthly", date=FRI, shift=self.siang.pk)
         self.assertEqual([r["name"] for r in res.data["rows"]], ["Citra"])
         self.assertEqual(res.data["shift"], "Siang")
 
@@ -126,25 +126,25 @@ class JatahReportTests(ReportBase):
         for i in range(25):
             e = self.emp(f"9{i}", f"Karyawan {i:02d}", self.staff, self.pagi)
             self.tx(e, items=((self.tahu, 1),))
-        data = self.get("jatah", date=FRI).data
+        data = self.get("allowance", date=FRI).data
         self.assertEqual((data["total_rows"], len(data["rows"])), (25, 20))
 
     def test_akses_peran(self):
         self.client.force_authenticate(self.petugas)
-        self.assertEqual(self.get("jatah").status_code, 200)
+        self.assertEqual(self.get("allowance").status_code, 200)
         self.client.force_authenticate(self.tablet)
-        self.assertEqual(self.get("jatah").status_code, 403)
+        self.assertEqual(self.get("allowance").status_code, 403)
         self.client.force_authenticate(None)
-        self.assertEqual(self.get("jatah").status_code, 401)
+        self.assertEqual(self.get("allowance").status_code, 401)
 
     def test_jumlah_query_tetap_tidak_n_plus_1(self):
         self.tx(self.ani)
         with CaptureQueriesContext(connection) as few:
-            self.get("jatah", date=FRI)
+            self.get("allowance", date=FRI)
         for i in range(6):
             self.tx(self.emp(f"8{i}", f"X{i}", self.staff, self.pagi))
         with CaptureQueriesContext(connection) as many:
-            self.get("jatah", date=FRI)
+            self.get("allowance", date=FRI)
         self.assertEqual(len(few), len(many))
 
 
@@ -162,7 +162,7 @@ class DetailReportTests(ReportBase):
         data = self.get("detail", date=FRI).data
         self.assertEqual(data["total_rows"], 3)
         self.assertEqual({r["status"] for r in data["rows"]}, {"selesai", "menunggu_ttd", "batal"})
-        self.assertEqual(data["totals"], {"total": 12000, "jatah": 8500, "kekurangan": 3500, "n": 1})
+        self.assertEqual(data["totals"], {"total": 12000, "allowance_used": 8500, "kekurangan": 3500, "n": 1})
         self.assertEqual(data["status_counts"], {"Selesai": 1, "Menunggu tanda tangan": 1, "Batal": 1})
         row = next(r for r in data["rows"] if r["status"] == "selesai")
         self.assertEqual((row["items"], row["petugas"]), ([{"name": "Ayam", "qty": 2, "price": 6000}], "Petugas"))
@@ -194,7 +194,7 @@ class SummaryReportTests(ReportBase):
         data = self.get("ringkasan", period="weekly", date=FRI).data
         self.assertEqual(data["days"], 2)
         self.assertEqual((data["took"], data["not_took"]), (3, (3 - 2) + (3 - 1)))
-        self.assertEqual((data["total_jatah"], data["total_kekurangan"], data["transactions"]), (8500 + 1000 + 6000, 3500, 3))
+        self.assertEqual((data["total_allowance_used"], data["total_kekurangan"], data["transactions"]), (8500 + 1000 + 6000, 3500, 3))
         self.assertEqual(data["employees_in_scope"], 3)
 
     def test_hari_tanpa_transaksi_tidak_dihitung_tidak_ambil(self):
@@ -219,7 +219,7 @@ class SummaryReportTests(ReportBase):
         tx_services.cancel_transaction(batal.pk, self.petugas)
         self.tx(self.budi, sign=False)
         data = self.get("ringkasan", date=FRI).data
-        self.assertEqual((data["days"], data["took"], data["total_jatah"], data["top_menu"]), (0, 0, 0, []))
+        self.assertEqual((data["days"], data["took"], data["total_allowance_used"], data["top_menu"]), (0, 0, 0, []))
 
     def test_peran_petugas_boleh(self):
         self.client.force_authenticate(self.petugas)
@@ -235,50 +235,50 @@ class ExportTests(ReportBase):
         tx_services.cancel_transaction(cancel.pk, self.petugas, "Salah menu")
 
     def test_pdf_semua_laporan(self):
-        for name in ("jatah", "detail", "ringkasan"):
+        for name in ("allowance", "detail", "ringkasan"):
             res = self.get(name, date=FRI, output="pdf")
             self.assertEqual(res.status_code, 200, name)
             self.assertEqual(res["Content-Type"], "application/pdf")
             self.assertTrue(res.content.startswith(b"%PDF"))
-            self.assertIn(f"laporan-{name}-20261127.pdf", res["Content-Disposition"])
+            self.assertIn(f"laporan-{"kuota" if name == "allowance" else name}-20261127.pdf", res["Content-Disposition"])
 
-    def test_pdf_jatah_memuat_gambar_tanda_tangan(self):
-        res = self.get("jatah", date=FRI, output="pdf")
+    def test_pdf_kuota_memuat_gambar_tanda_tangan(self):
+        res = self.get("allowance", date=FRI, output="pdf")
         # Gambar identik dipakai bersama oleh reportlab, jadi cukup pastikan gambar tertanam
         self.assertGreaterEqual(res.content.count(b"/Subtype /Image"), 1)
 
     def test_pdf_kosong_tetap_jadi(self):
-        res = self.get("jatah", date="2020-01-01", output="pdf")
+        res = self.get("allowance", date="2020-01-01", output="pdf")
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.content.startswith(b"%PDF"))
 
     def test_pdf_banyak_halaman_dan_nomor_halaman(self):
         for i in range(30):
             self.tx(self.emp(f"7{i}", f"Orang {i:02d}", self.staff, self.pagi), items=((self.tahu, 1),))
-        res = self.get("jatah", date=FRI, output="pdf")
+        res = self.get("allowance", date=FRI, output="pdf")
         import re
         pages = re.findall(rb"/Type /Page\b(?!s)", res.content)
         self.assertGreaterEqual(len(pages), 2)
 
     def test_nama_file_mingguan(self):
-        res = self.get("jatah", period="weekly", date=FRI, output="xlsx")
-        self.assertIn("laporan-jatah-20261123_sd_20261129.xlsx", res["Content-Disposition"])
+        res = self.get("allowance", period="weekly", date=FRI, output="xlsx")
+        self.assertIn("laporan-kuota-20261123_sd_20261129.xlsx", res["Content-Disposition"])
 
-    def test_xlsx_jatah(self):
-        res = self.get("jatah", date=FRI, output="xlsx")
+    def test_xlsx_kuota(self):
+        res = self.get("allowance", date=FRI, output="xlsx")
         self.assertIn("spreadsheetml", res["Content-Type"])
         ws = load_workbook(BytesIO(res.content)).active
         header = [c.value for c in ws[6]]
-        self.assertEqual(header, ["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"])
+        self.assertEqual(header, ["No", "Tanggal", "NIP", "Nama", "Shift", "Kuota terpakai", "Tanda tangan"])
         names = [ws.cell(row=r, column=4).value for r in (7, 8, 9)]
         self.assertEqual(names, ["Ani", "Budi", "Citra"])
         self.assertEqual(ws.cell(row=7, column=6).value, 8500)
         self.assertEqual(ws.cell(row=10, column=6).value, 8500 + 1000)  # total: Ani 8500, Budi 1000 (Citra 0)
         self.assertEqual(len(ws._images), 3)
 
-    def test_xlsx_jatah_batas_gambar(self):
+    def test_xlsx_kuota_batas_gambar(self):
         with mock.patch.object(xlsx, "MAX_EXCEL_IMAGES", 1):
-            ws = load_workbook(BytesIO(self.get("jatah", date=FRI, output="xlsx").content)).active
+            ws = load_workbook(BytesIO(self.get("allowance", date=FRI, output="xlsx").content)).active
         self.assertEqual(len(ws._images), 1)
         self.assertEqual(ws.cell(row=8, column=7).value, "Sudah")
 
@@ -299,9 +299,9 @@ class ExportTests(ReportBase):
         import os
         os.remove(p.signature.path)
         for output in ("pdf", "xlsx"):
-            self.assertEqual(self.get("jatah", date=FRI, output=output).status_code, 200)
+            self.assertEqual(self.get("allowance", date=FRI, output=output).status_code, 200)
 
-    def test_petugas_boleh_unduh_jatah_tetapi_bukan_detail(self):
+    def test_petugas_boleh_unduh_kuota_tetapi_bukan_detail(self):
         self.client.force_authenticate(self.petugas)
-        self.assertEqual(self.get("jatah", date=FRI, output="pdf").status_code, 200)
+        self.assertEqual(self.get("allowance", date=FRI, output="pdf").status_code, 200)
         self.assertEqual(self.get("detail", date=FRI, output="xlsx").status_code, 403)

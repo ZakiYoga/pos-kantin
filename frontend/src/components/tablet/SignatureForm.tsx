@@ -77,9 +77,9 @@ export function SignatureForm({ person, queueCount = 0, submitting, error, onSub
               </Text>
             </Group>
             <Group justify="space-between">
-              <Text size="lg">{person.shared_with.length > 0 ? "Jatah gabungan dipakai" : "Jatah dipakai"}</Text>
+              <Text size="lg">{person.shared_with.length > 0 ? "Kuota gabungan dipakai" : "Kuota dipakai"}</Text>
               <Text size="lg" fw={700}>
-                {rupiah(person.jatah)}
+                {rupiah(person.allowance_used)}
               </Text>
             </Group>
             <Group justify="space-between" align="baseline">

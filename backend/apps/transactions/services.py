@@ -69,7 +69,7 @@ def calculate(total, allowances):
     """Hitung jatah terpakai dan kekurangan.
 
     allowances: jatah tiap pemilik barcode (urut). Jatah digabung; jatah terpakai dialokasikan
-    berurutan per orang. Return (jatah_dipakai, kekurangan, [terpakai per orang]).
+    berurutan per orang. Return (allowance_used, kekurangan, [terpakai per orang]).
     Sisa jatah yang tidak terpakai hangus (tidak ada kembalian).
     """
     remaining = total
@@ -126,7 +126,7 @@ def _find_employee(code):
     return employee
 
 
-def _jatah_participant(employee, business_date):
+def _allowance_participant(employee, business_date):
     """Partisipan transaksi jatah aktif karyawan pada tanggal bisnis (draft, menunggu tanda tangan, atau selesai)."""
     return (
         TransactionParticipant.objects.filter(
@@ -139,7 +139,7 @@ def _jatah_participant(employee, business_date):
 
 def resolve_kind(employee, business_date):
     """Jenis transaksi untuk karyawan yang scan: ("new", None), ("revise", tx) atau ("tambahan", tx jatah selesai)."""
-    participant = _jatah_participant(employee, business_date)
+    participant = _allowance_participant(employee, business_date)
     if participant is None:
         return "new", None
     tx = participant.transaction
@@ -180,11 +180,11 @@ def _replace_items(tx, merged, menus):
 def _recalculate(tx, total):
     """Hitung ulang total, jatah, kekurangan, dan jatah per pemilik barcode."""
     participants = list(tx.participants.select_related("employee__position").order_by("id"))
-    jatah, kekurangan, used_each = calculate(total, [get_allowance(p.employee, tx.business_date) for p in participants])
+    allowance, kekurangan, used_each = calculate(total, [get_allowance(p.employee, tx.business_date) for p in participants])
     for participant, used in zip(participants, used_each):
-        participant.jatah_dipakai = used
-        participant.save(update_fields=["jatah_dipakai"])
-    tx.total, tx.jatah_dipakai, tx.kekurangan = total, jatah, kekurangan
+        participant.allowance_used = used
+        participant.save(update_fields=["allowance_used"])
+    tx.total, tx.allowance_used, tx.kekurangan = total, allowance, kekurangan
 
 
 def _claim(tx, actor):
@@ -234,7 +234,7 @@ def _create_draft(employees, creator, business_date):
     try:
         with db_tx.atomic():
             tx = Transaction.objects.create(
-                kind=KIND.JATAH,
+                kind=KIND.ALLOWANCE,
                 status=STATUS.DRAFT,
                 business_date=business_date,
                 shift=employees[0].shift,
@@ -247,7 +247,7 @@ def _create_draft(employees, creator, business_date):
                 _recalculate(tx, _replace_items(tx, required, _load_menus(required)))
                 tx.save()
     except IntegrityError:
-        raise TransactionError("Karyawan sudah mengambil jatah hari ini.")
+        raise TransactionError("Karyawan sudah mengklaim kuota makan hari ini.")
     return tx
 
 
@@ -286,7 +286,7 @@ def _promote_next(business_date):
         return
     nxt = (
         Transaction.objects.select_for_update()
-        .filter(kind=KIND.JATAH, status=STATUS.MENUNGGU_TTD, tablet_shown_at__isnull=True)
+        .filter(kind=KIND.ALLOWANCE, status=STATUS.MENUNGGU_TTD, tablet_shown_at__isnull=True)
         .order_by("created_at", "id")
         .first()
     )
@@ -349,7 +349,9 @@ def tablet_scan(code, user):
         if kind == "revise":
             raise TransactionError("Anda sudah dalam antrean.")
         if kind == "tambahan":
-            raise TransactionError("Jatah hari ini sudah terpakai. Untuk tambahan, silakan ke petugas.")
+            if employee.shift_id in box_shift_ids():
+                raise TransactionError("Kuota makan Anda hari ini sudah diklaim.")
+            raise TransactionError("Kuota makan hari ini sudah diklaim. Untuk tambahan, silakan ke petugas.")
         tx = _create_draft([employee], user, business_date)
         return _auto_send_if_box(tx, user, show=True)
 
@@ -357,7 +359,7 @@ def tablet_scan(code, user):
 def kasir_scan(code, actor):
     """Scan di kasir (petugas). Jenis ditentukan otomatis: draft baru, revisi transaksi yang ada, atau tambahan.
 
-    Return (kind, employee, transaction, created) dengan kind "jatah" atau "tambahan".
+    Return (kind, employee, transaction, created) dengan kind "allowance" atau "tambahan".
     Karyawan shift box langsung masuk ke tanda tangan (tanpa pilih menu).
     """
     expire_stale()
@@ -369,8 +371,8 @@ def kasir_scan(code, actor):
         if kind == "new":
             tx = _create_draft([employee], actor, business_date)
             tx = _auto_send_if_box(tx, actor, show=not single_tablet_mode())
-            return "jatah", employee, tx, True
-        return ("jatah" if kind == "revise" else "tambahan"), employee, tx, False
+            return "allowance", employee, tx, True
+        return ("allowance" if kind == "revise" else "tambahan"), employee, tx, False
 
 
 def kasir_lookup(code):
@@ -382,7 +384,7 @@ def kasir_lookup(code):
     if kind == "revise":
         raise TransactionError(f"{employee.name} masih punya transaksi yang belum selesai.")
     if kind == "tambahan":
-        raise TransactionError(f"{employee.name} sudah mengambil jatah hari ini.")
+        raise TransactionError(f"{employee.name} sudah mengklaim kuota makan hari ini.")
     return employee, get_allowance(employee, business_date)
 
 
@@ -393,7 +395,7 @@ def set_items(tx_id, items, actor):
     merged = _merge_items(items)
     with db_tx.atomic():
         tx = Transaction.objects.select_for_update().get(pk=tx_id)
-        if tx.kind != KIND.JATAH or tx.status not in OPEN:
+        if tx.kind != KIND.ALLOWANCE or tx.status not in OPEN:
             raise TransactionError("Pesanan hanya bisa diubah selama draft atau menunggu tanda tangan.")
         _enforce_box([p.employee for p in tx.participants.select_related("employee")], merged)
         menus = _load_menus(merged)
@@ -420,7 +422,7 @@ def send_to_sign(tx_id, actor, show=True):
     """
     with db_tx.atomic():
         tx = Transaction.objects.select_for_update().get(pk=tx_id)
-        if tx.kind != KIND.JATAH or tx.status != STATUS.DRAFT:
+        if tx.kind != KIND.ALLOWANCE or tx.status != STATUS.DRAFT:
             raise TransactionError("Hanya draft yang bisa dikirim ke tanda tangan.")
         if not tx.items.exists():
             raise TransactionError("Pilih minimal satu menu terlebih dahulu.")
@@ -436,7 +438,7 @@ def show_on_tablet(tx_id, actor):
     """Petugas memilih transaksi dari daftar tunggu untuk ditampilkan di tablet."""
     with db_tx.atomic():
         tx = Transaction.objects.select_for_update().get(pk=tx_id)
-        if tx.kind != KIND.JATAH or tx.status != STATUS.MENUNGGU_TTD:
+        if tx.kind != KIND.ALLOWANCE or tx.status != STATUS.MENUNGGU_TTD:
             raise TransactionError("Hanya transaksi yang menunggu tanda tangan yang bisa ditampilkan di tablet.")
         if tx.tablet_shown_at:
             raise TransactionError("Transaksi ini sudah tampil di tablet.")
@@ -455,7 +457,7 @@ def merge_drafts(ids, actor):
             raise TransactionError("Draft tidak ditemukan.")
         first, second = txs
         for tx in txs:
-            if tx.kind != KIND.JATAH or tx.status != STATUS.DRAFT or tx.participants.count() != 1:
+            if tx.kind != KIND.ALLOWANCE or tx.status != STATUS.DRAFT or tx.participants.count() != 1:
                 raise TransactionError("Hanya dua draft dengan satu karyawan masing-masing yang bisa digabungkan.")
         if first.business_date != second.business_date:
             raise TransactionError("Draft harus berasal dari tanggal bisnis yang sama.")
@@ -502,7 +504,7 @@ def create_transaction(petugas, items, codes, show=True):
             kind, existing = resolve_kind(employee, business_date)
             if kind != "new":
                 at = timezone.localtime(existing.created_at).strftime("%H:%M")
-                raise TransactionError(f"{employee.name} sudah mengambil jatah hari ini (pukul {at}).")
+                raise TransactionError(f"{employee.name} sudah mengklaim kuota makan hari ini (pukul {at}).")
         box_ids = box_shift_ids()
         required = _box_items(employees, box_ids)
         if required and all(e.shift_id in box_ids for e in employees):
@@ -534,8 +536,8 @@ def create_tambahan(actor, related_id, items):
     merged = _merge_items(items)
     with db_tx.atomic():
         related = Transaction.objects.select_for_update().get(pk=related_id)
-        if related.kind != KIND.JATAH or related.status != STATUS.SELESAI or related.business_date != get_business_date():
-            raise TransactionError("Tambahan hanya untuk karyawan yang transaksi jatahnya sudah selesai hari ini.")
+        if related.kind != KIND.ALLOWANCE or related.status != STATUS.SELESAI or related.business_date != get_business_date():
+            raise TransactionError("Tambahan hanya untuk karyawan yang transaksi kuota makannya sudah selesai hari ini.")
         box_ids = box_shift_ids()
         if any(p.employee.shift_id in box_ids for p in related.participants.select_related("employee")):
             raise TransactionError("Karyawan shift siang/malam hanya mendapat box makan; tidak ada tambahan.")
@@ -549,7 +551,7 @@ def create_tambahan(actor, related_id, items):
             petugas=actor,
         )
         total = _replace_items(tx, merged, menus)
-        tx.total, tx.jatah_dipakai, tx.kekurangan = total, 0, total
+        tx.total, tx.allowance_used, tx.kekurangan = total, 0, total
         tx.save()
         TransactionParticipant.objects.bulk_create(
             [
@@ -574,7 +576,7 @@ def create_non_karyawan(actor, items, buyer_type="tamu"):
             petugas=actor, buyer_type=buyer_type,
         )
         total = _replace_items(tx, merged, menus)
-        tx.total, tx.jatah_dipakai, tx.kekurangan = total, 0, total
+        tx.total, tx.allowance_used, tx.kekurangan = total, 0, total
         tx.save()
     return tx
 
@@ -632,7 +634,7 @@ def cancel_transaction(tx_id, user, reason=""):
     """
     with db_tx.atomic():
         tx = Transaction.objects.select_for_update().get(pk=tx_id)
-        if tx.kind != KIND.JATAH or tx.status not in OPEN:
+        if tx.kind != KIND.ALLOWANCE or tx.status not in OPEN:
             raise TransactionError("Hanya draft atau transaksi yang menunggu tanda tangan yang bisa dibatalkan.")
         if tx.status == STATUS.MENUNGGU_TTD:
             if user.role != Role.SUPER_ADMIN and tx.petugas_id != user.pk:
@@ -679,7 +681,7 @@ def void_transaction(tx_id, reason, user):
                 "kind": tx.kind,
                 "previous_status": previous,
                 "total": tx.total,
-                "jatah_dipakai": tx.jatah_dipakai,
+                "allowance_used": tx.allowance_used,
                 "kekurangan": tx.kekurangan,
                 "nips": list(tx.participants.values_list("employee__nip", flat=True)),
             },
@@ -730,7 +732,7 @@ def kasir_queue():
     """Antrean hari ini: draft (menunggu petugas), daftar tunggu (menunggu_ttd belum tampil), dan yang sedang tampil di tablet."""
     today = get_business_date()
     rows = list(
-        Transaction.objects.filter(kind=KIND.JATAH, status__in=OPEN)
+        Transaction.objects.filter(kind=KIND.ALLOWANCE, status__in=OPEN)
         .select_related("shift", "petugas", "related_transaction")
         .prefetch_related("items", "participants__employee__position")
         .order_by("created_at", "id")

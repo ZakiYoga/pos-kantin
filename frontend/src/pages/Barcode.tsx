@@ -201,6 +201,7 @@ export function Barcode() {
                   <Table.Th>NIP</Table.Th>
                   <Table.Th>Nama</Table.Th>
                   <Table.Th>Jabatan</Table.Th>
+                  <Table.Th>Departemen</Table.Th>
                   <Table.Th>Shift</Table.Th>
                   <Table.Th>Barcode</Table.Th>
                   <Table.Th />
@@ -215,6 +216,7 @@ export function Barcode() {
                     <Table.Td>{r.nip}</Table.Td>
                     <Table.Td fw={500}>{r.name}</Table.Td>
                     <Table.Td>{r.position_name}</Table.Td>
+                    <Table.Td>{r.department || <Text c="dimmed">-</Text>}</Table.Td>
                     <Table.Td>{r.shift_name}</Table.Td>
                     <Table.Td>{r.has_barcode ? "Ada" : <Text c="dimmed">Belum ada</Text>}</Table.Td>
                     <Table.Td>

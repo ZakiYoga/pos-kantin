@@ -6,7 +6,7 @@ export interface QueueItem {
   shared_with: string[]; // pemilik barcode lain pada transaksi yang sama
   items: { id: number; name: string; price: number; qty: number; subtotal: number }[];
   total: number;
-  jatah: number;
+  allowance_used: number;
   kekurangan: number;
   allowance: number;
 }

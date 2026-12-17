@@ -29,10 +29,10 @@ class AuthAndSettingTests(APITestCase):
         me = self.client.get("/api/auth/me/")
         self.assertEqual(me.data["role"], Role.PETUGAS_KANTIN)
 
-    def test_default_jatah(self):
+    def test_default_kuota(self):
         self.assertEqual(services.get_daily_allowance(), 8500)
 
-    def test_super_admin_ubah_jatah_dan_tercatat(self):
+    def test_super_admin_ubah_kuota_dan_tercatat(self):
         self.login("admin")
         res = self.client.patch("/api/settings/DAILY_ALLOWANCE/", {"value": 8000}, format="json")
         self.assertEqual(res.status_code, 200)

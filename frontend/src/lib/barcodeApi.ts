@@ -9,6 +9,7 @@ export interface BarcodeEmployee {
   shift_name: string;
   has_barcode: boolean;
   issued_at: string | null;
+  department: string;
 }
 
 // Kunci harus sama dengan LAYOUTS di backend (apps/barcodes/rendering.py)

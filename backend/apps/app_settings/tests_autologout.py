@@ -26,7 +26,7 @@ class AutoLogoutSettingTests(APITestCase):
         for bad in (-1, 481, "abc", 1.5, None):
             self.assertEqual(self.patch(bad).status_code, 400, bad)
 
-    def test_jatah_tetap_minimal_satu(self):
+    def test_kuota_tetap_minimal_satu(self):
         self.client.force_authenticate(self.admin)
         res = self.client.patch("/api/settings/DAILY_ALLOWANCE/", {"value": 0}, format="json")
         self.assertEqual(res.status_code, 400)

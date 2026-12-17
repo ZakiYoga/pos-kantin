@@ -4,7 +4,7 @@ export interface ScanEmployee {
   name: string;
   position_name: string;
   shift_name: string;
-  jatah_box: boolean;
+  is_box_shift: boolean;
   
 }
 
@@ -12,12 +12,12 @@ export type TransactionStatus = "draft" | "menunggu_ttd" | "selesai" | "batal";
 
 export interface TransactionDetail {
   id: number;
-  kind: "jatah" | "tambahan" | "non_karyawan";
+  kind: "allowance" | "tambahan" | "non_karyawan";
   business_date: string;
   status: TransactionStatus;
   shift_name: string;
   total: number;
-  jatah_dipakai: number;
+  allowance_used: number;
   kekurangan: number;
   allowance: number; // jatah gabungan semua pemilik kartu
   tablet_shown: boolean;
@@ -25,11 +25,11 @@ export interface TransactionDetail {
   petugas_name: string;
   void_reason: string;
   items: { id: number; menu: number; name: string; price: number; qty: number; subtotal: number }[];
-  participants: { id: number; employee_id: number; nip: string; name: string; jatah_dipakai: number; signed: boolean }[];
+  participants: { id: number; employee_id: number; nip: string; name: string; allowance_used: number; signed: boolean }[];
 }
 
 export interface ScanResult {
-  kind: "jatah" | "tambahan";
+  kind: "allowance" | "tambahan";
   created: boolean;
   employee: ScanEmployee;
   transaction: TransactionDetail;

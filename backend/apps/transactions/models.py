@@ -15,7 +15,7 @@ class Transaction(models.Model):
         BATAL = "batal", "Batal"
 
     class Kind(models.TextChoices):
-        JATAH = "jatah", "Jatah"
+        ALLOWANCE = "allowance", "Kuota makan"
         TAMBAHAN = "tambahan", "Tambahan"  # pesanan setelah transaksi jatah selesai: jatah 0, tunai penuh
         NON_KARYAWAN = "non_karyawan", "Non-karyawan"  # anonim: tanpa karyawan/jatah/tanda tangan
         
@@ -26,7 +26,7 @@ class Transaction(models.Model):
     # Hanya diisi untuk pembelian langsung (kind non_karyawan)
     buyer_type = models.CharField(max_length=10, choices=BuyerType.choices, blank=True)
 
-    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.JATAH, db_index=True)
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.ALLOWANCE, db_index=True)
     related_transaction = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="additions"
     )  # tambahan -> transaksi jatah hari itu
@@ -34,7 +34,7 @@ class Transaction(models.Model):
     # Kosong hanya untuk transaksi non-karyawan (tidak punya karyawan sehingga tidak punya shift)
     shift = models.ForeignKey(Shift, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     total = models.PositiveIntegerField(default=0)
-    jatah_dipakai = models.PositiveIntegerField(default=0)
+    allowance_used = models.PositiveIntegerField(default=0)
     kekurangan = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.MENUNGGU_TTD, db_index=True)
     petugas = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
@@ -84,7 +84,7 @@ class TransactionParticipant(models.Model):
     is_active = models.BooleanField(default=True)
     # False untuk partisipan transaksi tambahan (jatah 0): tidak menahan/memakai jatah harian
     counts_allowance = models.BooleanField(default=True)
-    jatah_dipakai = models.PositiveIntegerField(default=0)
+    allowance_used = models.PositiveIntegerField(default=0)
     signature = models.FileField(upload_to="signatures/%Y/%m/", blank=True)  # diisi di Tahap 6
     signed_at = models.DateTimeField(null=True, blank=True)
 

@@ -55,7 +55,7 @@ class HistoryTests(TabletBase):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get("/api/transactions/history/").status_code, 401)
 
-    def test_void_dari_riwayat_mengembalikan_jatah(self):
+    def test_void_dari_riwayat_mengembalikan_kuota(self):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.post(f"/api/transactions/{self.t1['id']}/void/", {"reason": "Salah"}, format="json").status_code, 200)
         self.assertFalse(TransactionParticipant.objects.filter(transaction_id=self.t1["id"], is_active=True).exists())

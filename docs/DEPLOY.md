@@ -91,6 +91,6 @@ Lakukan di luar jam makan. Cadangan dulu: `./scripts/backup.sh`.
 - [ ] HTTPS aktif (atau keputusan sadar memakai http di LAN)
 - [ ] Kata sandi akun awal sudah diganti
 - [ ] Cadangan terjadwal berjalan dan pernah diuji dipulihkan ([BACKUP.md](BACKUP.md))
-- [ ] Nominal jatah, jam shift, dan menu sudah benar
+- [ ] Nominal kuota makan, jam shift, dan menu sudah benar
 - [ ] Tablet kiosk dan scanner sudah diuji ([PERANGKAT.md](PERANGKAT.md))
 - [ ] Port database tidak dibuka ke luar (compose tidak mempublikasikannya)

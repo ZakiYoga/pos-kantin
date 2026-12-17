@@ -11,15 +11,15 @@
 ### Melayani karyawan
 1. Pilih menu yang diambil karyawan (ketuk kartu menu; tombol - dan + untuk jumlah). Nasi dan sayur tidak dipilih.
 2. Tekan "Scan kartu", scan kartu karyawan. Pastikan nama di layar sesuai orangnya.
-3. Sebutkan kekurangan (angka besar "Bayar tunai") dan terima uangnya. Jika total di bawah jatah, tidak ada kembalian.
+3. Sebutkan kekurangan (angka besar "Bayar tunai") dan terima uangnya. Jika total di bawah kuota, tidak ada kembalian.
 4. Tekan "Kirim ke tanda tangan". Karyawan menandatangani di tablet tanda tangan (atau di tablet kasir bila mode satu tablet aktif).
 5. Layar kasir otomatis menampilkan "Transaksi selesai". Tekan "Transaksi baru".
 
 Kasus khusus:
-- **Hanya nasi dan sayur**: tanpa memilih menu, tekan Scan kartu, lalu konfirmasi "Ya, hanya nasi dan sayur". Jatah hari itu tetap terpakai.
-- **Dua kartu**: setelah scan kartu pertama tekan "Tambah barcode kedua". Jatah digabung dan masing-masing pemilik menandatangani sendiri.
+- **Hanya nasi dan sayur**: tanpa memilih menu, tekan Scan kartu, lalu konfirmasi "Ya, hanya nasi dan sayur". Kuota makan hari itu tetap terpakai.
+- **Dua kartu**: setelah scan kartu pertama tekan "Tambah barcode kedua". Kuota digabung dan masing-masing pemilik menandatangani sendiri.
 - **Salah memilih menu atau salah scan sebelum tanda tangan**: tekan "Batalkan transaksi" (di kasir atau halaman Riwayat), lalu ulangi. Hanya transaksi buatan sendiri yang bisa dibatalkan.
-- **Transaksi tidak ditandatangani 15 menit**: dibatalkan otomatis; jatah karyawan kembali tersedia.
+- **Transaksi tidak ditandatangani 15 menit**: dibatalkan otomatis; kuota makan karyawan kembali tersedia.
 - **Sudah ada tanda tangan tetapi salah**: hubungi admin untuk void.
 
 ### Pesan error saat scan
@@ -29,7 +29,7 @@ Kasus khusus:
 | Kartu sudah diganti atau tidak berlaku | Minta karyawan memakai kartu terbaru; jika tidak punya, hubungi admin. |
 | Karyawan nonaktif | Hubungi admin (mungkin sudah resign atau data keliru). |
 | Karyawan berada di shift yang belum dilayani | Karyawan beda shift; hubungi admin bila seharusnya dilayani. |
-| Sudah mengambil jatah hari ini | Jatah hanya satu kali per hari. Cek halaman Riwayat bila ada dugaan salah. |
+| Sudah mengklaim kuota makan hari ini | Kuota makan hanya satu kali per hari. Cek halaman Riwayat bila ada dugaan salah. |
 
 ### Setelah jam makan
 1. Buka Riwayat: pastikan tidak ada transaksi "Menunggu tanda tangan" yang tersisa.
@@ -40,8 +40,8 @@ Kasus khusus:
 
 - **Kartu hilang**: Barcode > cari karyawan > "Kode baru" (alasan wajib) > Unduh kartu baru > cetak.
 - **Karyawan baru/keluar**: Karyawan > tambah, atau Nonaktifkan. Buat barcode untuk karyawan baru lewat halaman Barcode.
-- **Salah transaksi yang sudah selesai**: Riwayat > pilih tanggal > Void (alasan wajib). Jatah karyawan kembali tersedia.
-- **Laporan bulanan**: Laporan > Jatah makan > Bulanan > Unduh PDF, cetak A4. Laporan Detail dan Log aktivitas hanya untuk admin.
+- **Salah transaksi yang sudah selesai**: Riwayat > pilih tanggal > Void (alasan wajib). Kuota makan karyawan kembali tersedia.
+- **Laporan bulanan**: Laporan > Kuota makan > Bulanan > Unduh PDF, cetak A4. Laporan Detail dan Log aktivitas hanya untuk admin.
 - **Mingguan**: cek cadangan di `backups/` terbaru dan ukurannya wajar ([BACKUP.md](BACKUP.md)).
 - **Bulanan**: ganti kata sandi akun bila ada pergantian petugas; uji pemulihan cadangan.
 

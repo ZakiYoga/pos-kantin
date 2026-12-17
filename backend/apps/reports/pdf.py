@@ -90,16 +90,16 @@ def _table_style(extra=()):
     )
 
 
-def jatah_pdf(report, printed_by):
+def allowance_pdf(report, printed_by):
     """Laporan A (A4 portrait): kolom tanda tangan berisi gambar tanda tangan karyawan."""
-    story = _header("Laporan Jatah Makan Karyawan", report)
+    story = _header("Laporan Kuota Makan Karyawan", report)
     rows = report["rows"]
     if not rows:
         story.append(Paragraph("Tidak ada data pada periode ini.", BASE))
         return _build(story, A4, printed_by)
 
     widths = [10 * mm, 22 * mm, 34 * mm, 46 * mm, 16 * mm, 24 * mm, 38 * mm]
-    data = [["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai", "Tanda tangan"]]
+    data = [["No", "Tanggal", "NIP", "Nama", "Shift", "Kuota terpakai", "Tanda tangan"]]
     for r in rows:
         thumb = signature_thumb(r["signature_path"])
         if thumb:
@@ -108,9 +108,9 @@ def jatah_pdf(report, printed_by):
             sign = Image(BytesIO(png), width=w * scale, height=h * scale)
         else:
             sign = ""
-        data.append([str(r["no"]), short_date(r["date"]), r["nip"], Paragraph(r["name"], BASE), r["shift"], rupiah(r["jatah"]), sign])
+        data.append([str(r["no"]), short_date(r["date"]), r["nip"], Paragraph(r["name"], BASE), r["shift"], rupiah(r["allowance_used"]), sign])
     n = len(data)
-    data.append(["", "", "", "", "Total", rupiah(report["total_jatah"]), f"{len(rows)} baris"])
+    data.append(["", "", "", "", "Total", rupiah(report["total_allowance_used"]), f"{len(rows)} baris"])
     heights = [8 * mm] + [11.5 * mm] * (n - 1) + [8 * mm]
     table = Table(data, colWidths=widths, rowHeights=heights, repeatRows=1)
     table.setStyle(
@@ -143,18 +143,18 @@ def detail_pdf(report, printed_by):
         return _build(story, landscape(A4), printed_by)
 
     widths = [26 * mm, 50 * mm, 80 * mm, 24 * mm, 22 * mm, 24 * mm, 26 * mm, 25 * mm]
-    data = [["Waktu", "Karyawan", "Menu", "Total", "Jatah", "Kekurangan", "Petugas", "Status"]]
+    data = [["Waktu", "Karyawan", "Menu", "Total", "Kuota", "Kekurangan", "Petugas", "Status"]]
     cancelled = []
     for i, r in enumerate(rows, start=1):
         people = "<br/>".join(f"{p['name']} <font size=7 color='#555555'>({p['nip']})</font>" for p in r["participants"])
-        status = r["status_label"] + (f" ({r['kind_label']})" if r["kind"] != "jatah" else "") + (f"<br/><font size=7 color='#555555'>{r['void_reason']}</font>" if r["status"] == "batal" and r["void_reason"] else "")
+        status = r["status_label"] + (f" ({r['kind_label']})" if r["kind"] != "allowance" else "") + (f"<br/><font size=7 color='#555555'>{r['void_reason']}</font>" if r["status"] == "batal" and r["void_reason"] else "")
         data.append(
             [
                 Paragraph(f"{short_date(r['date'])}<br/>{r['time']}", SMALL),
                 Paragraph(people, SMALL),
                 _menu_cell(r["items"]),
                 rupiah(r["total"]),
-                rupiah(r["jatah"]),
+                rupiah(r["allowance_used"]),
                 rupiah(r["kekurangan"]),
                 Paragraph(r["petugas"], SMALL),
                 Paragraph(status, SMALL),
@@ -164,7 +164,7 @@ def detail_pdf(report, printed_by):
             cancelled.append(("BACKGROUND", (0, i), (-1, i), CANCEL_BG))
             cancelled.append(("TEXTCOLOR", (3, i), (5, i), colors.HexColor("#888888")))
     t = report["totals"]
-    data.append(["Total (transaksi selesai)", "", "", rupiah(t["total"]), rupiah(t["jatah"]), rupiah(t["kekurangan"]), "", f"{t['n']} transaksi"])
+    data.append(["Total (transaksi selesai)", "", "", rupiah(t["total"]), rupiah(t["allowance_used"]), rupiah(t["kekurangan"]), "", f"{t['n']} transaksi"])
     table = Table(data, colWidths=widths, repeatRows=1)
     table.setStyle(
         _table_style(
@@ -186,16 +186,16 @@ def detail_pdf(report, printed_by):
 
 def summary_pdf(report, printed_by):
     """Laporan C (A4 portrait): ringkasan dan menu terlaris."""
-    story = _header("Laporan Ringkasan Jatah Makan", report)
+    story = _header("Laporan Ringkasan Kuota Makan", report)
     unit = "karyawan-hari" if report["days"] > 1 else "karyawan"
     figures = [
         ["Hari operasional (ada transaksi selesai)", str(report["days"])],
         ["Jumlah transaksi selesai", str(report["transactions"])],
         ["Karyawan aktif dalam cakupan", str(report["employees_in_scope"])],
-        [f"Mengambil jatah ({unit})", str(report["took"])],
-        [f"Tidak mengambil, jatah hangus ({unit})", str(report["not_took"])],
-        ["Total jatah terpakai", rupiah(report["total_jatah"])],
-        ["Kekurangan transaksi jatah", rupiah(report["total_kekurangan"])],
+        [f"Mengklaim kuota ({unit})", str(report["took"])],
+        [f"Tidak mengklaim, kuota hangus ({unit})", str(report["not_took"])],
+        ["Total kuota terpakai", rupiah(report["total_allowance_used"])],
+        ["Kekurangan transaksi kuota makan", rupiah(report["total_kekurangan"])],
         ["Pendapatan tambahan", rupiah(report["total_tambahan"])],
         ["Pembelian langsung karyawan", rupiah(report["total_beli_karyawan"])],
         ["Pembelian langsung tamu", rupiah(report["total_beli_tamu"])],

@@ -16,13 +16,13 @@ STATUS_LABEL = {
     Transaction.Status.DRAFT: "Draft",
 }
 MAX_ROWS = 20000
-SOURCES = {"jatah": "Klaim jatah", "karyawan": "Pembelian karyawan", "tamu": "Pembelian tamu"}
+SOURCES = {"allowance": "Klaim kuota", "karyawan": "Pembelian karyawan", "tamu": "Pembelian tamu"}
 
 
 def _kind_label(tx):
     if tx.kind == Transaction.Kind.NON_KARYAWAN:
         return SOURCES["karyawan" if tx.buyer_type == "karyawan" else "tamu"]
-    return "Tambahan" if tx.kind == Transaction.Kind.TAMBAHAN else "Jatah"
+    return "Tambahan" if tx.kind == Transaction.Kind.TAMBAHAN else "Kuota"
 
 
 def get_shift(shift_id):
@@ -38,17 +38,17 @@ def _transactions(period, shift):
     """Transaksi karyawan (jatah dan tambahan), tanpa pembelian langsung."""
     qs = Transaction.objects.filter(
         business_date__range=(period.start, period.end),
-        kind__in=[Transaction.Kind.JATAH, Transaction.Kind.TAMBAHAN],
+        kind__in=[Transaction.Kind.ALLOWANCE, Transaction.Kind.TAMBAHAN],
     )
     return qs.filter(shift=shift) if shift else qs
 
 
-def build_jatah(period, shift_id):
+def build_allowance(period, shift_id):
     """Laporan A: daftar karyawan yang mengambil jatah (hanya transaksi selesai), satu baris per pemilik barcode."""
     shift = get_shift(shift_id)
     qs = TransactionParticipant.objects.filter(
         transaction__status=DONE,
-        transaction__kind=Transaction.Kind.JATAH,
+        transaction__kind=Transaction.Kind.ALLOWANCE,
         transaction__business_date__range=(period.start, period.end),
     )
     if shift:
@@ -67,11 +67,11 @@ qs.select_related("employee", "transaction__shift").order_by("-transaction__busi
                 "nip": p.employee.nip,
                 "name": p.employee.name,
                 "shift": p.transaction.shift.name,
-                "jatah": p.jatah_dipakai,
+                "allowance_used": p.allowance_used,
                 "signature_path": p.signature.path if p.signature else None,
             }
         )
-    return {"period": period, "shift": shift.name if shift else None, "rows": rows, "total_jatah": sum(r["jatah"] for r in rows)}
+    return {"period": period, "shift": shift.name if shift else None, "rows": rows, "total_allowance_used": sum(r["allowance_used"] for r in rows)}
 
 
 def build_detail(period, shift_id, employee_id=None, position_id=None, source=None):
@@ -83,8 +83,8 @@ def build_detail(period, shift_id, employee_id=None, position_id=None, source=No
     qs = Transaction.objects.filter(business_date__range=(period.start, period.end))
     if shift:
         qs = qs.filter(shift=shift)
-    if source == "jatah":
-        qs = qs.filter(kind=Transaction.Kind.JATAH)
+    if source == "allowance_used":
+        qs = qs.filter(kind=Transaction.Kind.ALLOWANCE)
     elif source:
         direct = qs.filter(kind=Transaction.Kind.NON_KARYAWAN)
         # Data lama tanpa penanda dihitung sebagai tamu
@@ -116,7 +116,7 @@ def build_detail(period, shift_id, employee_id=None, position_id=None, source=No
                 "kind": tx.kind,
                 "kind_label": _kind_label(tx),
                 "total": tx.total,
-                "jatah": tx.jatah_dipakai,
+                "allowance_used": tx.allowance_used,
                 "kekurangan": tx.kekurangan,
                 "petugas": tx.petugas.display_name,
                 "status": tx.status,
@@ -124,14 +124,14 @@ def build_detail(period, shift_id, employee_id=None, position_id=None, source=No
                 "void_reason": tx.void_reason,
             }
         )
-    done = qs.filter(status=DONE).aggregate(total=Sum("total"), jatah=Sum("jatah_dipakai"), kekurangan=Sum("kekurangan"), n=Count("id"))
+    done = qs.filter(status=DONE).aggregate(total=Sum("total"), allowance_used=Sum("allowance_used"), kekurangan=Sum("kekurangan"), n=Count("id"))
     counts = {r["status"]: r["n"] for r in qs.values("status").annotate(n=Count("id"))}
     return {
         "period": period,
         "shift": shift.name if shift else None,
         "source_label": SOURCES.get(source),
         "rows": rows,
-        "totals": {k: done[k] or 0 for k in ("total", "jatah", "kekurangan", "n")},
+        "totals": {k: done[k] or 0 for k in ("total", "allowance_used", "kekurangan", "n")},
         "status_counts": {STATUS_LABEL[s]: counts.get(s, 0) for s in (DONE, Transaction.Status.MENUNGGU_TTD, Transaction.Status.BATAL)},
     }
 
@@ -140,7 +140,7 @@ def build_summary(period, shift_id):
     """Laporan C: ambil vs tidak ambil (jatah hangus), total jatah, kekurangan tunai, menu terlaris."""
     shift = get_shift(shift_id)
     employee_tx = _transactions(period, shift).filter(status=DONE)
-    done_tx = employee_tx.filter(kind=Transaction.Kind.JATAH)  # dasar ambil vs tidak ambil dan jatah
+    done_tx = employee_tx.filter(kind=Transaction.Kind.ALLOWANCE)  # dasar ambil vs tidak ambil dan jatah
     tambahan_tx = employee_tx.filter(kind=Transaction.Kind.TAMBAHAN)
 
     # Karyawan yang diperhitungkan: karyawan aktif (di shift terpilih, atau di semua shift yang dilayani kantin)
@@ -155,7 +155,7 @@ def build_summary(period, shift_id):
     took = sum(len(ids) for ids in took_by_day.values())
     not_took = sum(len(scope_ids - ids) for ids in took_by_day.values())
 
-    totals = done_tx.aggregate(jatah=Sum("jatah_dipakai"), kekurangan=Sum("kekurangan"), n=Count("id"))
+    totals = done_tx.aggregate(allowance_used=Sum("allowance_used"), kekurangan=Sum("kekurangan"), n=Count("id"))
     extra = tambahan_tx.aggregate(total=Sum("total"), n=Count("id"))
     total_tambahan = extra["total"] or 0
     # Pembelian langsung tidak punya shift: hanya dihitung bila laporan mencakup semua shift
@@ -181,7 +181,7 @@ def build_summary(period, shift_id):
         "employees_in_scope": len(scope_ids),
         "took": took,
         "not_took": not_took,
-        "total_jatah": totals["jatah"] or 0,
+        "total_allowance_used": totals["allowance_used"] or 0,
         "tambahan_transactions": extra["n"] or 0,
         "total_kekurangan": totals["kekurangan"] or 0,  # kekurangan transaksi jatah
         "total_tambahan": total_tambahan,  # pendapatan transaksi tambahan

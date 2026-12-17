@@ -97,7 +97,7 @@ class ParticipantOutSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TransactionParticipant
-        fields = ["id", "employee_id", "nip", "name", "jatah_dipakai", "signed"]
+        fields = ["id", "employee_id", "nip", "name", "allowance_used", "signed"]
 
     def get_signed(self, obj):
         return obj.signed_at is not None
@@ -114,7 +114,7 @@ class TransactionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Transaction
         fields = [
-            "id", "kind", "related_transaction", "business_date", "status", "shift_name", "total", "jatah_dipakai",
+            "id", "kind", "related_transaction", "business_date", "status", "shift_name", "total", "allowance_used",
             "kekurangan", "allowance", "tablet_shown", "created_at", "petugas_id", "petugas_name", "void_reason",
             "items", "participants",
         ]
@@ -151,7 +151,7 @@ class TabletQueueItemSerializer(serializers.ModelSerializer):
     name = serializers.CharField(source="employee.name")
     nip = serializers.CharField(source="employee.nip")
     total = serializers.IntegerField(source="transaction.total")
-    jatah = serializers.IntegerField(source="transaction.jatah_dipakai")
+    allowance_used = serializers.IntegerField(source="transaction.allowance_used")
     kekurangan = serializers.IntegerField(source="transaction.kekurangan")
     items = ItemOutSerializer(source="transaction.items", many=True)
     shared_with = serializers.SerializerMethodField()
@@ -159,7 +159,7 @@ class TabletQueueItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TransactionParticipant
-        fields = ["id", "transaction_id", "name", "nip", "shared_with", "items", "total", "jatah", "kekurangan", "allowance"]
+        fields = ["id", "transaction_id", "name", "nip", "shared_with", "items", "total", "allowance_used", "kekurangan", "allowance"]
 
     def get_allowance(self, obj):
         """Jatah tersedia gabungan transaksi ini (untuk baris "Jatah hangus" di layar tanda tangan)."""

@@ -15,12 +15,12 @@ class ParticipantInline(admin.TabularInline):
     extra = 0
     can_delete = False
     exclude = ["signature"]
-    readonly_fields = ["employee", "business_date", "is_active", "jatah_dipakai", "signed_at"]
+    readonly_fields = ["employee", "business_date", "is_active", "allowance_used", "signed_at"]
 
 
 @admin.register(Transaction)
 class TransactionAdmin(admin.ModelAdmin):
-    list_display = ["id", "business_date", "status", "total", "jatah_dipakai", "kekurangan", "petugas"]
+    list_display = ["id", "business_date", "status", "total", "allowance_used", "kekurangan", "petugas"]
     list_filter = ["status", "business_date"]
     inlines = [ItemInline, ParticipantInline]
     readonly_fields = [f.name for f in Transaction._meta.fields]

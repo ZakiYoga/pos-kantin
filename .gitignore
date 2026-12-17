@@ -10,3 +10,6 @@ backups/
 deploy/certs/*
 !deploy/certs/.gitkeep
 .env
+backend/media/
+*.zip
+ubah_*_jatah.py

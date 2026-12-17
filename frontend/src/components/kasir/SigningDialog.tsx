@@ -28,7 +28,7 @@ export function SigningDialog({ tx, opened, onClose }: Props) {
         shared_with: tx.participants.filter((p) => p.id !== next.id).map((p) => p.name),
         items: tx.items,
         total: tx.total,
-        jatah: tx.jatah_dipakai,
+        allowance_used: tx.allowance_used, allowance: tx.allowance,
         kekurangan: tx.kekurangan,
       }
     : null;

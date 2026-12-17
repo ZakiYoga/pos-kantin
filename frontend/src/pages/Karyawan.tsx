@@ -211,7 +211,7 @@ export function Karyawan() {
       <ConfirmDialog
         opened={deactivating !== null}
         title="Nonaktifkan karyawan"
-        message={`Nonaktifkan ${deactivating?.name ?? ""}? Karyawan tidak bisa mengambil jatah lagi, tetapi riwayatnya tetap tersimpan dan bisa diaktifkan kembali.`}
+        message={`Nonaktifkan ${deactivating?.name ?? ""}? Karyawan tidak bisa mengklaim kuota makan lagi, tetapi riwayatnya tetap tersimpan dan bisa diaktifkan kembali.`}
         confirmLabel="Nonaktifkan"
         loading={deactivate.isPending}
         onConfirm={() => deactivating && deactivate.mutate(deactivating)}

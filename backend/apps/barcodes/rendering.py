@@ -40,7 +40,7 @@ def _fit(text, font, size, max_width):
     return text.rstrip() + "..."
 
 
-def _draw_card(pdf, x, y, spec, name, nip, code):
+def _draw_card(pdf, x, y, spec, name, nip, department, code):
     """Gambar satu kartu/label: teks di kiri, QR di kanan. (x, y) = pojok kiri bawah."""
     w, h, margin, qr, name_size, nip_size = (v * mm if i < 4 else v for i, v in enumerate(spec))
     pdf.setStrokeGray(0.6)
@@ -51,22 +51,29 @@ def _draw_card(pdf, x, y, spec, name, nip, code):
     lines = simpleSplit(name, "Helvetica-Bold", name_size, text_width) or [""]
     if len(lines) > 2:  # maksimal dua baris, sisanya dipotong
         lines = [lines[0], " ".join(lines[1:])]
+    department = (department or "").strip()
+
+    # Tinggi blok teks: baris nama + baris NIP (+ baris departemen bila ada), ditengahkan vertikal
+    extra_lines = 2 if department else 1
+    block_height = len(lines) * name_size * 1.2 + extra_lines * nip_size * 1.2
 
     pdf.setFillGray(0)
     pdf.setFont("Helvetica-Bold", name_size)
-    # Blok teks ditengahkan vertikal
-    text_y = y + h / 2 + (len(lines) * name_size * 1.2 + nip_size) / 2 - name_size
+    text_y = y + h / 2 + block_height / 2 - name_size
     for line in lines:
         pdf.drawString(x + margin, text_y, _fit(line, "Helvetica-Bold", name_size, text_width))
         text_y -= name_size * 1.2
     pdf.setFont("Helvetica", nip_size)
     pdf.drawString(x + margin, text_y, _fit(f"NIP {nip}", "Helvetica", nip_size, text_width))
+    if department:
+        text_y -= nip_size * 1.2
+        pdf.drawString(x + margin, text_y, _fit(department, "Helvetica", nip_size, text_width))
 
     renderPDF.draw(_qr_drawing(code, qr), pdf, x + w - margin - qr, y + (h - qr) / 2)
 
 
 def render_cards_pdf(items, layout):
-    """items: list of (name, nip, code). Return bytes PDF A4 berisi grid kartu siap potong."""
+    """items: list of (name, nip, department, code). Return bytes PDF A4 berisi grid kartu siap potong."""
     spec = LAYOUTS[layout]
     w, h = spec[0] * mm, spec[1] * mm
     page_w, page_h = A4
@@ -79,11 +86,11 @@ def render_cards_pdf(items, layout):
     buffer = BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4)
     pdf.setTitle("Kartu Barcode Karyawan")
-    for i, (name, nip, code) in enumerate(items):
+    for i, (name, nip, department, code) in enumerate(items):
         if i and i % per_page == 0:
             pdf.showPage()
         slot = i % per_page
         col, row = slot % cols, slot // cols
-        _draw_card(pdf, x0 + col * w, y_top - (row + 1) * h, spec, name, nip, code)
+        _draw_card(pdf, x0 + col * w, y_top - (row + 1) * h, spec, name, nip, department, code)
     pdf.save()
     return buffer.getvalue()

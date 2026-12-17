@@ -46,7 +46,7 @@ class GetAllowanceTests(APITestCase):
         update_setting("DAILY_ALLOWANCE", 8000, self.admin)
         self.assertEqual(get_allowance(self.emp, date(2026, 11, 26)), 8000)
 
-    def test_jatah_jabatan_menimpa_global(self):
+    def test_kuota_jabatan_menimpa_global(self):
         self.staff.allowance_amount = 12000
         self.staff.save()
         self.emp.refresh_from_db()

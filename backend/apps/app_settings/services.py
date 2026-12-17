@@ -9,8 +9,8 @@ from .models import Setting
 DEFINITIONS = {
     "DAILY_ALLOWANCE": {
         "default": 8500,
-        "label": "Jatah makan per hari",
-        "description": "Nominal jatah makan per karyawan per hari, dalam rupiah.",
+        "label": "Kuota makan per hari",
+        "description": "Nominal kuota makan per karyawan per hari, dalam rupiah.",
     },
     "auto_logout_menit": {
         "default": 30,
@@ -40,7 +40,7 @@ DEFINITIONS = {
         "type": "bool",
         "default": True,
         "label": "Wajib tanda tangan",
-        "description": "Jika nonaktif, transaksi jatah langsung selesai tanpa tanda tangan karyawan.",
+        "description": "Jika nonaktif, transaksi kuota makan langsung selesai tanpa tanda tangan karyawan.",
     },
 }
 

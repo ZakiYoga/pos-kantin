@@ -17,7 +17,7 @@ def today_summary():
                 is_active=True,
                 counts_allowance=True,
                 business_date=today,
-                transaction__kind=Transaction.Kind.JATAH,
+                transaction__kind=Transaction.Kind.ALLOWANCE,
                 transaction__status__in=statuses,
             ).values_list("employee_id", flat=True)
         )
@@ -25,19 +25,19 @@ def today_summary():
     took = employees([Transaction.Status.SELESAI])
     pending = employees([Transaction.Status.DRAFT, Transaction.Status.MENUNGGU_TTD]) - took
     done = Transaction.objects.filter(business_date=today, status=Transaction.Status.SELESAI)
-    jatah = done.filter(kind=Transaction.Kind.JATAH).aggregate(
-        jatah=Sum("jatah_dipakai"), kekurangan=Sum("kekurangan"), n=Count("id")
+    allowance = done.filter(kind=Transaction.Kind.ALLOWANCE).aggregate(
+        allowance_used=Sum("allowance_used"), kekurangan=Sum("kekurangan"), n=Count("id")
     )
     tambahan = done.filter(kind=Transaction.Kind.TAMBAHAN).aggregate(total=Sum("total"))
-    kekurangan, tambahan_total = jatah["kekurangan"] or 0, tambahan["total"] or 0
+    kekurangan, tambahan_total = allowance["kekurangan"] or 0, tambahan["total"] or 0
     return {
         "business_date": today.isoformat(),
         "employees_in_scope": len(scope),
         "took": len(took),
         "pending": len(pending),
         "not_yet": len(scope - took - pending),
-        "transactions": jatah["n"] or 0,
-        "total_jatah": jatah["jatah"] or 0,
+        "transactions": allowance["n"] or 0,
+        "total_allowance_used": allowance["allowance_used"] or 0,
         "total_kekurangan": kekurangan,  # kekurangan transaksi jatah
         "total_tambahan": tambahan_total,  # pendapatan transaksi tambahan
         "total_tunai": kekurangan + tambahan_total,  # uang tunai yang harus disetor (tanpa non-karyawan)

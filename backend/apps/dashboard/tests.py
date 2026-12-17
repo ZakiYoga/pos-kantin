@@ -42,7 +42,7 @@ class DashboardTests(APITestCase):
     def test_kosong(self):
         data = self.client.get("/api/dashboard/today/").data
         self.assertEqual((data["employees_in_scope"], data["took"], data["pending"], data["not_yet"]), (4, 0, 0, 4))
-        self.assertEqual((data["total_jatah"], data["total_kekurangan"], data["transactions"]), (0, 0, 0))
+        self.assertEqual((data["total_allowance_used"], data["total_kekurangan"], data["transactions"]), (0, 0, 0))
 
     def test_sudah_menunggu_belum_dan_tunai(self):
         self.make(self.people[0], 2, True)  # 12000: jatah 8500, kurang 3500
@@ -50,7 +50,7 @@ class DashboardTests(APITestCase):
         self.make(self.people[2], 1, False)  # menunggu tanda tangan
         data = self.client.get("/api/dashboard/today/").data
         self.assertEqual((data["took"], data["pending"], data["not_yet"]), (2, 1, 1))
-        self.assertEqual((data["total_jatah"], data["total_kekurangan"], data["transactions"]), (14500, 3500, 2))
+        self.assertEqual((data["total_allowance_used"], data["total_kekurangan"], data["transactions"]), (14500, 3500, 2))
 
     def test_batal_kembali_menjadi_belum(self):
         t = self.make(self.people[0], 1, False)

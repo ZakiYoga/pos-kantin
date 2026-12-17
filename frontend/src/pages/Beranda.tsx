@@ -11,7 +11,7 @@ interface Today {
   pending: number;
   not_yet: number;
   transactions: number;
-  total_jatah: number;
+  total_allowance_used: number;
   total_kekurangan: number;
 }
 
@@ -73,7 +73,7 @@ export function Beranda() {
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <Stat label="Kekurangan tunai hari ini" value={rupiah(data.total_kekurangan)} big />
-            <Stat label="Jatah terpakai" value={rupiah(data.total_jatah)} />
+            <Stat label="Kuota terpakai" value={rupiah(data.total_allowance_used)} />
             <Stat label="Transaksi selesai" value={String(data.transactions)} />
           </SimpleGrid>
           <Text size="sm" c="dimmed">

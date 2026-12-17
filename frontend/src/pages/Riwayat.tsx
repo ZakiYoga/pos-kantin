@@ -33,7 +33,7 @@ function VoidModal({ tx, onClose }: { tx: Row | null; onClose: () => void }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["history"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      notifications.show({ color: "green", message: "Transaksi dibatalkan. Jatah karyawan tersedia kembali." });
+      notifications.show({ color: "green", message: "Transaksi dibatalkan. Kuota makan karyawan tersedia kembali." });
       onClose();
     },
     onError: (err) => setError(fieldErrors(err).reason ?? errorMessage(err)),
@@ -44,7 +44,7 @@ function VoidModal({ tx, onClose }: { tx: Row | null; onClose: () => void }) {
       {tx && (
         <Stack gap="md">
           <Text>
-            Batalkan transaksi {tx.participants.map((p) => p.name).join(", ")} ({rupiah(tx.total)})? Jatah kembali tersedia dan transaksi tidak masuk laporan jatah. Tindakan ini dicatat di log aktivitas.
+            Batalkan transaksi {tx.participants.map((p) => p.name).join(", ")} ({rupiah(tx.total)})? Kuota makan kembali tersedia dan transaksi tidak masuk laporan kuota makan. Tindakan ini dicatat di log aktivitas.
           </Text>
           <TextInput label="Alasan pembatalan" placeholder="Contoh: salah memilih menu" value={reason} onChange={(e) => setReason(e.currentTarget.value)} error={error} data-autofocus />
           <Group justify="flex-end">
@@ -97,7 +97,7 @@ export function Riwayat() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["history"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      notifications.show({ color: "green", message: "Transaksi dibatalkan. Jatah karyawan tersedia kembali." });
+      notifications.show({ color: "green", message: "Transaksi dibatalkan. Kuota makan karyawan tersedia kembali." });
       setCancelTarget(null);
     },
     onError: (err) => {
@@ -231,7 +231,7 @@ export function Riwayat() {
         <ConfirmDialog
           opened={cancelTarget !== null}
           title="Batalkan transaksi"
-          message="Batalkan transaksi ini? Jatah karyawan kembali tersedia dan transaksi tidak masuk laporan."
+          message="Batalkan transaksi ini? Kuota makan karyawan kembali tersedia dan transaksi tidak masuk laporan."
           confirmLabel="Batalkan transaksi"
           loading={cancel.isPending}
           onConfirm={() => cancelTarget && cancel.mutate(cancelTarget.id)}

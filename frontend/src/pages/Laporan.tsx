@@ -15,7 +15,7 @@ import {
   shortDate,
   toParams,
   type DetailPreview,
-  type JatahPreview,
+  type AllowancePreview,
   type Output,
   type PeriodKind,
   type ReportFilters,
@@ -39,7 +39,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function JatahTable({ data }: { data: JatahPreview }) {
+function AllowanceTable({ data }: { data: AllowancePreview }) {
   return (
     <Stack gap="sm">
       <Table.ScrollContainer minWidth={560}>
@@ -51,7 +51,7 @@ function JatahTable({ data }: { data: JatahPreview }) {
               <Table.Th>NIP</Table.Th>
               <Table.Th>Nama</Table.Th>
               <Table.Th>Shift</Table.Th>
-              <Table.Th ta="right">Jatah terpakai</Table.Th>
+              <Table.Th ta="right">Kuota terpakai</Table.Th>
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
@@ -62,14 +62,14 @@ function JatahTable({ data }: { data: JatahPreview }) {
                 <Table.Td>{r.nip}</Table.Td>
                 <Table.Td fw={500}>{r.name}</Table.Td>
                 <Table.Td>{r.shift}</Table.Td>
-                <Table.Td ta="right">{rupiah(r.jatah)}</Table.Td>
+                <Table.Td ta="right">{rupiah(r.allowance_used)}</Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
       <Text size="sm" c="dimmed">
-        Menampilkan {data.rows.length} dari {data.total_rows} baris. Total jatah terpakai {rupiah(data.total_jatah)}.
+        Menampilkan {data.rows.length} dari {data.total_rows} baris. Total kuota terpakai {rupiah(data.total_allowance_used)}.
         {data.total_rows > PREVIEW_ROWS && " Unduh PDF atau Excel untuk laporan lengkap dengan tanda tangan."}
       </Text>
     </Stack>
@@ -87,7 +87,7 @@ function DetailTable({ data }: { data: DetailPreview }) {
               <Table.Th>Karyawan / pembeli</Table.Th>
               <Table.Th>Menu</Table.Th>
               <Table.Th ta="right">Total</Table.Th>
-              <Table.Th ta="right">Jatah</Table.Th>
+              <Table.Th ta="right">Kuota</Table.Th>
               <Table.Th ta="right">Kekurangan</Table.Th>
               <Table.Th>Status</Table.Th>
             </Table.Tr>
@@ -101,7 +101,7 @@ function DetailTable({ data }: { data: DetailPreview }) {
                 <Table.Td fw={500}>{r.participants.length ? r.participants.map((p) => p.name).join(", ") : r.kind_label}</Table.Td>
                 <Table.Td>{r.items.length ? r.items.map((it) => `${it.name} ×${it.qty}`).join(", ") : "Hanya nasi dan sayur"}</Table.Td>
                 <Table.Td ta="right">{rupiah(r.total)}</Table.Td>
-                <Table.Td ta="right">{rupiah(r.jatah)}</Table.Td>
+                <Table.Td ta="right">{rupiah(r.allowance_used)}</Table.Td>
                 <Table.Td ta="right">{rupiah(r.kekurangan)}</Table.Td>
                 <Table.Td>
                   <Badge variant="light" color={STATUS_COLOR[r.status] ?? "gray"}>
@@ -114,7 +114,7 @@ function DetailTable({ data }: { data: DetailPreview }) {
         </Table>
       </Table.ScrollContainer>
       <Text size="sm" c="dimmed">
-        Menampilkan {data.rows.length} dari {data.total_rows} transaksi. Total transaksi selesai: {rupiah(data.totals.total)}, jatah {rupiah(data.totals.jatah)}, kekurangan {rupiah(data.totals.kekurangan)}. Transaksi batal tidak dihitung.
+        Menampilkan {data.rows.length} dari {data.total_rows} transaksi. Total transaksi selesai: {rupiah(data.totals.total)}, kuota {rupiah(data.totals.allowance_used)}, kekurangan {rupiah(data.totals.kekurangan)}. Transaksi batal tidak dihitung.
       </Text>
     </Stack>
   );
@@ -126,10 +126,10 @@ function SummaryView({ data }: { data: SummaryPreview }) {
     <Stack gap="lg">
       {data.days === 0 && <Text c="dimmed">Belum ada transaksi selesai pada periode ini.</Text>}
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-        <Stat label={`Mengambil jatah (${unit})`} value={String(data.took)} />
-        <Stat label={`Tidak mengambil, jatah hangus (${unit})`} value={String(data.not_took)} />
+        <Stat label={`Mengklaim kuota (${unit})`} value={String(data.took)} />
+        <Stat label={`Tidak mengklaim, kuota hangus (${unit})`} value={String(data.not_took)} />
         <Stat label="Hari operasional" value={String(data.days)} />
-        <Stat label="Total jatah terpakai" value={rupiah(data.total_jatah)} />
+        <Stat label="Total kuota terpakai" value={rupiah(data.total_allowance_used)} />
         <Stat label="Total kekurangan tunai" value={rupiah(data.total_kekurangan)} />
         <Stat label="Transaksi selesai" value={String(data.transactions)} />
         <Stat label="Pembelian karyawan" value={rupiah(data.total_beli_karyawan)} />
@@ -172,7 +172,7 @@ function SummaryView({ data }: { data: SummaryPreview }) {
 export function Laporan() {
   const { user } = useAuth();
   const isAdmin = user?.role === "super_admin";
-  const [kind, setKind] = useState<ReportKind>("jatah");
+  const [kind, setKind] = useState<ReportKind>("allowance");
   const [period, setPeriod] = useState<PeriodKind>("daily");
   const [date, setDate] = useState<string>(dayjs().format("YYYY-MM-DD"));
   const [shift, setShift] = useState<string | null>(null);
@@ -203,7 +203,7 @@ export function Laporan() {
 
   const preview = useQuery({
     queryKey: ["report", kind, filters],
-    queryFn: async () => (await api.get(`/reports/${kind}/`, { params: toParams(kind, filters) })).data as JatahPreview | DetailPreview | SummaryPreview,
+    queryFn: async () => (await api.get(`/reports/${kind}/`, { params: toParams(kind, filters) })).data as AllowancePreview | DetailPreview | SummaryPreview,
   });
 
   const download = useMutation({
@@ -215,14 +215,14 @@ export function Laporan() {
   if (employee && !employeeOptions.some((o) => o.value === employee.value)) employeeOptions.unshift(employee);
 
   const kinds = [
-    { value: "jatah", label: "Jatah makan" },
+    { value: "allowance", label: "Kuota makan" },
     { value: "ringkasan", label: "Ringkasan" },
     ...(isAdmin ? [{ value: "detail", label: "Detail karyawan" }] : []),
   ];
 
   const EMPTY_HEADERS = {
-    jatah: ["No", "Tanggal", "NIP", "Nama", "Shift", "Jatah terpakai"],
-    detail: ["Waktu", "Karyawan / Pembeli", "Menu", "Total", "Jatah", "Kekurangan", "Status"],
+    allowance: ["No", "Tanggal", "NIP", "Nama", "Shift", "Kuota terpakai"],
+    detail: ["Waktu", "Karyawan / Pembeli", "Menu", "Total", "Kuota", "Kekurangan", "Status"],
   };
 
   return (
@@ -286,7 +286,7 @@ export function Laporan() {
                       label="Jenis"
                       placeholder="Semua jenis"
                       data={[
-                        { value: "jatah", label: "Klaim jatah" },
+                        { value: "allowance", label: "Klaim kuota" },
                         { value: "karyawan", label: "Pembelian karyawan" },
                         { value: "tamu", label: "Pembelian tamu" },
                       ]}
@@ -359,15 +359,15 @@ export function Laporan() {
               </div>
               {kind === "ringkasan" ? (
                 <SummaryView data={preview.data as SummaryPreview} />
-              ) : (preview.data as JatahPreview | DetailPreview).total_rows === 0 ? (
+              ) : (preview.data as AllowancePreview | DetailPreview).total_rows === 0 ? (
                 <EmptyTable
-                  headers={EMPTY_HEADERS[kind === "jatah" ? "jatah" : "detail"]}
+                  headers={EMPTY_HEADERS[kind === "allowance" ? "allowance" : "detail"]}
                   height="max(320px, 50vh)"
                   minWidth={kind === "detail" ? 720 : 560}
                   message="Tidak ada data pada periode ini."
                 />
-              ) : kind === "jatah" ? (
-                <JatahTable data={preview.data as JatahPreview} />
+              ) : kind === "allowance" ? (
+                <AllowanceTable data={preview.data as AllowancePreview} />
               ) : (
                 <DetailTable data={preview.data as DetailPreview} />
               )}

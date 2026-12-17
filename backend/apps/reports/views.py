@@ -66,7 +66,7 @@ class ReportView(APIView):
             report["non_karyawan"] = services.non_karyawan_rows(period)  # sheet khusus; PDF tidak memuatnya
         body = self.render(output, report, request.user.display_name)
         response = HttpResponse(body, content_type=CONTENT_TYPES[output])
-        response["Content-Disposition"] = f'attachment; filename="laporan-{self.name}-{period.file_part}.{output}"'
+        response["Content-Disposition"] = f'attachment; filename="laporan-{getattr(self, 'file_stem', self.name)}-{period.file_part}.{output}"'
         return response
 
 
@@ -74,22 +74,23 @@ def _head(report):
     return {"period": report["period"].as_dict(), "shift": report["shift"]}
 
 
-class JatahReportView(ReportView):
+class AllowanceReportView(ReportView):
     permission_classes = [IsSuperAdminOrPetugas]
-    name = "jatah"
+    name = "allowance"
+    file_stem = "kuota"
 
     def build(self, request, period, shift_id):
-        return services.build_jatah(period, shift_id)
+        return services.build_allowance(period, shift_id)
 
     def preview(self, report):
         rows = [
-            {"no": r["no"], "date": r["date"].isoformat(), "nip": r["nip"], "name": r["name"], "shift": r["shift"], "jatah": r["jatah"], "signed": bool(r["signature_path"])}
+            {"no": r["no"], "date": r["date"].isoformat(), "nip": r["nip"], "name": r["name"], "shift": r["shift"], "allowance_used": r["allowance_used"], "signed": bool(r["signature_path"])}
             for r in report["rows"][:PREVIEW_ROWS]
         ]
-        return {**_head(report), "total_rows": len(report["rows"]), "total_jatah": report["total_jatah"], "rows": rows}
+        return {**_head(report), "total_rows": len(report["rows"]), "total_allowance_used": report["total_allowance_used"], "rows": rows}
 
     def render(self, output, report, user):
-        return pdf.jatah_pdf(report, user) if output == "pdf" else xlsx.jatah_xlsx(report)
+        return pdf.allowance_pdf(report, user) if output == "pdf" else xlsx.allowance_xlsx(report)
 
 
 class DetailReportView(ReportView):
@@ -109,7 +110,7 @@ class DetailReportView(ReportView):
                 "participants": r["participants"],
                 "items": r["items"],
                 "total": r["total"],
-                "jatah": r["jatah"],
+                "allowance_used": r["allowance_used"],
                 "kekurangan": r["kekurangan"],
                 "petugas": r["petugas"],
                 "status": r["status"],

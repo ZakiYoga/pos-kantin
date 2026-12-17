@@ -13,20 +13,20 @@ Yang perlu dikerjakan:
 - **Laporan**: periksa ulang definisi "hari operasional" dan "tidak mengambil" per shift (`apps/reports/services.py`), serta batas hari pada laporan harian untuk shift malam.
 - **Tes**: transaksi sebelum dan sesudah tengah malam, perpindahan jam shift, perubahan zona waktu.
 
-## 2. Jatah berbeda per jabatan
+## 2. Kuota berbeda per jabatan
 
 Kondisi sekarang: `Position.allowance_amount` (nullable) dan fungsi `get_allowance(employee, date)` sudah ada dan dipakai oleh kasir. Jika kosong, dipakai setting `DAILY_ALLOWANCE`.
 
 Yang perlu dikerjakan:
 - UI pada halaman Jabatan untuk mengisi `allowance_amount` (serializer jabatan belum mengekspos field ini) dan mencatat perubahannya di audit log.
-- **Riwayat jatah.** Laporan dan hitungan memakai nilai jatah saat ini, bukan nilai saat transaksi terjadi. Sebelum jatah per jabatan dipakai, simpan snapshot jatah (mis. `TransactionParticipant.allowance`) agar perubahan nominal tidak mengubah laporan lama.
-- Perbarui Ringkasan (jatah hangus dalam rupiah) dan tampilan kasir (jatah gabungan dua jabatan berbeda).
+- **Riwayat kuota.** Laporan dan hitungan memakai nilai kuota saat ini, bukan nilai saat transaksi terjadi. Sebelum kuota per jabatan dipakai, simpan snapshot kuota (mis. `TransactionParticipant.allowance`) agar perubahan nominal tidak mengubah laporan lama.
+- Perbarui Ringkasan (kuota hangus dalam rupiah) dan tampilan kasir (kuota gabungan dua jabatan berbeda).
 
 ## 3. Kemungkinan mode offline
 
 Belum dikerjakan; pertimbangkan hanya jika koneksi kantin sering putus. Catatan desain:
 - Cakupan: kasir tetap bisa memilih menu dan scan saat server tidak terjangkau, lalu sinkron saat tersambung.
-- Risiko utama: **scan ganda** (aturan satu jatah per hari tidak bisa dijaga tanpa server) dan penolakan barcode yang sudah diganti. Perlu daftar barcode aktif dan status pemakaian hari ini yang disimpan di perangkat, serta aturan penyelesaian konflik saat sinkron.
+- Risiko utama: **scan ganda** (aturan satu kuota per hari tidak bisa dijaga tanpa server) dan penolakan barcode yang sudah diganti. Perlu daftar barcode aktif dan status pemakaian hari ini yang disimpan di perangkat, serta aturan penyelesaian konflik saat sinkron.
 - Tanda tangan tersimpan lokal lalu diunggah. Perlu antrean unggahan yang tahan penutupan browser (IndexedDB) dan service worker.
 - Alternatif yang lebih murah: server di jaringan kantor (LAN) agar tidak bergantung internet, dan UPS untuk server dan router.
 

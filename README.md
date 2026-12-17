@@ -89,4 +89,4 @@ cd backend && python manage.py test        # butuh PostgreSQL (user perlu hak CR
 cd frontend && npm run build               # cek tipe TypeScript + build
 ```
 
-Uji manual: login sebagai `petugas` → menu hanya "Beranda"; login sebagai `admin` → ada "Pengaturan", ubah jatah lalu cek di `/admin/` → Audit logs.
+Uji manual: login sebagai `petugas` → menu hanya "Beranda"; login sebagai `admin` → ada "Pengaturan", ubah kuota makan lalu cek di `/admin/` → Audit logs.
